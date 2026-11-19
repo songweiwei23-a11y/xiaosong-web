@@ -378,7 +378,8 @@ export function ResultPanel({
           source={factCheckCreationSource(flowContext)}
           context={buildFactFixContext(flowContext, buildContextBlock(qualityCtx, CONTEXT_BOARD[segment] ?? 'script'))}
           onFix={canvasTask ? adoptFix : undefined}
-          autoFix={!!canvasTask && freshBody === body}
+          // 后台只标注待核对项；不再自动调用模型改写用户刚拿到的正文。
+          autoFix={false}
           autoKey={body}
         />
       )}

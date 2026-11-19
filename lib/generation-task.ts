@@ -147,7 +147,32 @@ export async function saveGenerationVersion(input: {
   }
 }
 
-export async function readGenerationTask(userId: string, selector: string | { taskType: string; profileId: string | null; preferredId?: string; requestId?: string }): Promise<(GenerationTask & { latest?: { version: number; kind: GenerationVersionKind; stage: string; result: string; created_at: string } | null }) | null> {
+export type GenerationReviewView = {
+  id: string;
+  source_version: number;
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  issues: Array<{ kind?: string; detail?: string }>;
+  summary: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  created_at?: string;
+  updated_at?: string;
+  completed_at?: string | null;
+};
+
+async function readGenerationReviews(db: ReturnType<typeof getServiceSupabase>, taskId: string): Promise<GenerationReviewView[]> {
+  try {
+    const { data, error } = await db.from('generation_reviews')
+      .select('id,source_version,status,issues,summary,error_code,error_message,created_at,updated_at,completed_at')
+      .eq('generation_task_id', taskId).order('source_version', { ascending: false }).limit(3);
+    return error ? [] : (data ?? []) as GenerationReviewView[];
+  } catch {
+    // The review migration can roll out after the generation-task migration.
+    return [];
+  }
+}
+
+export async function readGenerationTask(userId: string, selector: string | { taskType: string; profileId: string | null; preferredId?: string; requestId?: string }): Promise<(GenerationTask & { latest?: { version: number; kind: GenerationVersionKind; stage: string; result: string; created_at: string } | null; reviews?: GenerationReviewView[] }) | null> {
   const db = getServiceSupabase();
   const query = db.from('generation_tasks')
     .select('id,user_id,request_id,profile_id,feature,task_type,status,stage,error_code,error_message,retry_count,heartbeat_at,created_at,updated_at,completed_at,generation_result_versions(version,kind,stage,result,created_at,metadata)')
@@ -171,7 +196,8 @@ export async function readGenerationTask(userId: string, selector: string | { ta
   if (error) throw new Error('任务查询暂时不可用');
   if (!task) return null;
   const { generation_result_versions: versions, ...summary } = task;
-  return { ...(summary as GenerationTask), latest: versions[0] ?? null };
+  const reviews = await readGenerationReviews(db, task.id);
+  return { ...(summary as GenerationTask), latest: versions[0] ?? null, reviews };
 }
 
 export function taskIsRecoverable(status: GenerationTaskStatus): boolean {

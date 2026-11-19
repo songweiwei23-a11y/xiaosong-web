@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildScopeKey, isInvalidConversationError } from '@/lib/dify-conversation';
 
-describe('会话作用域键：一个账号档案 = 一个工作窗口', () => {
+describe('会话作用域键：按板块隔离创作 lane', () => {
   it('不同档案互不串记忆——代运营管多个号时这是硬边界', () => {
     expect(buildScopeKey('profile-a')).toBe('profile-a');
     expect(buildScopeKey('profile-b')).not.toBe(buildScopeKey('profile-a'));
@@ -27,11 +27,15 @@ describe('会话作用域键：一个账号档案 = 一个工作窗口', () => {
     expect(buildScopeKey()).toBe('default');
   });
 
-  it('同一档案的创作和自由对话分别保留自己的会话指针', () => {
-    expect(buildScopeKey('profile-a', 'creation')).toBe('creation:profile-a');
-    expect(buildScopeKey('profile-a', 'creation')).not.toBe(buildScopeKey('profile-a'));
-    expect(buildScopeKey('profile-b', 'creation')).not.toBe(buildScopeKey('profile-a', 'creation'));
-    expect(buildScopeKey(null, 'creation')).toBe('creation:default');
+  it('同一档案的创作按 lane 独立，不能让选题卡住脚本', () => {
+    const 脚本 = buildScopeKey('profile-a', 'creation', 'script');
+    const 选题 = buildScopeKey('profile-a', 'creation', 'topic');
+    expect(脚本).toBe('creation:profile-a:script');
+    expect(选题).toBe('creation:profile-a:topic');
+    expect(脚本).not.toBe(选题);
+    expect(脚本).not.toBe(buildScopeKey('profile-a'));
+    expect(buildScopeKey('profile-b', 'creation', 'script')).not.toBe(脚本);
+    expect(buildScopeKey(null, 'creation', 'topic')).toBe('creation:default:topic');
   });
 });
 

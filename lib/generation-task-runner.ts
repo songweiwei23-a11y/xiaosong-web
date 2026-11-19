@@ -1,4 +1,5 @@
 import { scanGenerationWork } from '@/lib/generation-worker';
+import { scanGenerationReviews } from '@/lib/generation-review-worker';
 import { getServiceSupabase } from '@/lib/admin-auth';
 import { taskIsRecoverable, updateGenerationTask, type GenerationTask, type GenerationTaskStatus } from '@/lib/generation-task';
 
@@ -10,7 +11,7 @@ export const GENERATION_STALE_MS = 3 * 60_000;
 let recoveryTimer: ReturnType<typeof setInterval> | undefined;
 
 export async function recoverGenerationTasks() {
-  await scanGenerationWork();
+  await Promise.all([scanGenerationWork(), scanGenerationReviews()]);
   const db = getServiceSupabase();
   const stale = new Date(Date.now() - GENERATION_STALE_MS).toISOString();
   const { data, error } = await db.from('generation_tasks')

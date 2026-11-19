@@ -6,6 +6,7 @@ import { CONTENT_ROLE_LIST } from '@/lib/content-roles';
 import type { ContentMix } from '@/lib/content-mix';
 import { reviewVerificationPrompt, combinedReviewUsage, reconcileReviewSpeechStats } from '@/lib/review-verification';
 import { saveDifyConversationId } from '@/lib/dify-conversation';
+import { generationLane } from '@/lib/generation-lane';
 import { loadPriorTopicSections } from '@/lib/topic-library-server';
 import { finalizeTopicBatch, prepareTopicDraft, topicRefillPrompt } from '@/lib/topic-delivery';
 import { DIRECTION_TOPIC_DELIVERY, anchorDirectionDraft, directionAnglesPrompt, planDirectionTopics } from '@/lib/direction-topic-plan';
@@ -336,7 +337,7 @@ export async function processGeneration(
             if (topicContext && !result.checked) outcome = { kind: 'error', message: '选题核对暂未完成，已保留可用草稿' };
           } else {
             if (creativeWindow && generationConversationId) {
-              await saveDifyConversationId(userId, generationConversationId, profileId, body.taskType, 'creation');
+              await saveDifyConversationId(userId, generationConversationId, profileId, body.taskType, 'creation', generationLane(body.taskType));
             }
             const planUnavailable = topicContext && !topicPlan?.angles.length;
             outcome = { kind: 'error', message: planUnavailable ? '选题核对暂未完成，已保留可用草稿' : result.checked ? '这次没有生成可交付的新选题，请调整要求后再试' : '选题核对暂未完成，请重试' };

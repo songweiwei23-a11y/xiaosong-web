@@ -15,10 +15,21 @@ export type GenerationTaskView = {
   error_code: string | null;
   error_message: string | null;
   created_at?: string;
+  reviews?: Array<{
+    id: string;
+    source_version: number;
+    status: 'queued' | 'running' | 'completed' | 'failed';
+    issues: Array<{ kind?: string; detail?: string; [key: string]: unknown }>;    summary: string | null;
+    error_message: string | null;
+  }>;
   latest?: { version: number; kind: 'draft' | 'processed' | 'final'; stage: string; result: string; created_at: string; metadata?: Record<string, unknown> } | null;
 };
 
 const legacyPrefix = 'kaiwu:generation-task:';
+
+function reviewStillRunning(task: Pick<GenerationTaskView, 'reviews'>): boolean {
+  return task.reviews?.some((review) => review.status === 'queued' || review.status === 'running') ?? false;
+}
 
 export function sameTaskScope(task: Pick<GenerationTaskView, 'task_type' | 'profile_id'>, taskType: string, profileId: string | null) {
   return task.task_type === taskType && task.profile_id === profileId;
@@ -85,7 +96,7 @@ export function useGenerationTask(baseTaskType: string, onRestore?: (text: strin
         onRestoreRef.current?.(data.latest.result, applied.current?.id === data.id ? applied.current.text : null, data);
         applied.current = { id: data.id, version: data.latest.version, text: data.latest.result };
       }
-      setWatchId(ACTIVE_GENERATION_STATUSES.includes(data.status) ? data.id : null);
+      setWatchId(ACTIVE_GENERATION_STATUSES.includes(data.status) || reviewStillRunning(data) ? data.id : null);
       remember(data.id);
       return data;
     } catch {
@@ -97,7 +108,7 @@ export function useGenerationTask(baseTaskType: string, onRestore?: (text: strin
   const accept = useCallback((next: { taskId: string; requestId?: string; status: string; stage: string }) => {
     if (!key || profileId === undefined || activeKey.current !== key) return;
     epoch.current++;
-    setWatchId(null);
+    setWatchId(next.taskId);
     applied.current = null;
     remember(next.taskId);
     setTask((current) => current?.id === next.taskId
@@ -126,7 +137,15 @@ export function useGenerationTask(baseTaskType: string, onRestore?: (text: strin
     try {
       id = sessionStorage.getItem(key);
     } catch { /* The server lookup also works without browser storage. */ }
-    if (await load(null, ticket, false, id) || ticket !== epoch.current || requestId) return;
+    // 只恢复浏览器当前请求记下的任务，或当前 requestId 的幂等重试。
+    // 绝不能按 taskType + profileId 捞一个旧 active task，否则旧审核会误占当前板块。
+    if (id) {
+      if (await load(id, ticket, false) || ticket !== epoch.current) return;
+    } else if (requestId) {
+      if (await load(null, ticket, false) || ticket !== epoch.current) return;
+    } else {
+      return;
+    }
     try {
       // Migrate IDs recorded by older clients only after the server confirms their scope.
       for (const legacyKey of Object.keys(sessionStorage).filter(item => item.startsWith(legacyPrefix)).reverse().slice(0, 8)) {
@@ -147,7 +166,7 @@ export function useGenerationTask(baseTaskType: string, onRestore?: (text: strin
     let timeout: ReturnType<typeof setTimeout>;
     const tick = async () => {
       const updated = await load(watchId);
-      if (!stopped && (!updated || ACTIVE_GENERATION_STATUSES.includes(updated.status))) {
+      if (!stopped && (!updated || ACTIVE_GENERATION_STATUSES.includes(updated.status) || reviewStillRunning(updated))) {
         timeout = setTimeout(tick, 3000);
       }
     };

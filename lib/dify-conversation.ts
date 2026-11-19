@@ -23,20 +23,25 @@ import { getServiceSupabase } from '@/lib/admin-auth';
  * 注意：改档之前写入的键形如 `脚本生成:default`，改档之后是 `default`。
  * 旧行不会被读到，也不影响新键，留着即可，下次清理时再删。
  */
-export function buildScopeKey(profileId?: string | null, window?: 'creation'): string {
+export function buildScopeKey(profileId?: string | null, window?: 'creation', lane?: string | null): string {
   const p = (profileId || '').trim();
   const scope = p || 'default';
-  return window === 'creation' ? `creation:${scope}` : scope;
+  if (window === 'creation') {
+    const safeLane = typeof lane === 'string' && /^[一-鿿A-Za-z0-9:_-]{1,120}$/.test(lane) ? lane : 'default';
+    return `creation:${scope}:${safeLane}`;
+  }
+  return scope;
 }
 
 /**
  * 取该作用域上一次的 Dify 会话 id。
- * 创作窗口查询失败时不能把已有对话当成首轮。旧用途仍可回退。
+ * 创作 lane 查询失败时不能把已有对话当成首轮。旧用途仍可回退。
  */
 export async function getDifyConversationId(
   userId: string,
   profileId?: string | null,
-  window?: 'creation'
+  window?: 'creation',
+  lane?: string | null,
 ): Promise<string | null> {
   try {
     const supabase = getServiceSupabase();
@@ -44,7 +49,7 @@ export async function getDifyConversationId(
       .from('dify_conversations')
       .select('conversation_id')
       .eq('user_id', userId)
-      .eq('scope_key', buildScopeKey(profileId, window))
+      .eq('scope_key', buildScopeKey(profileId, window, lane))
       .maybeSingle();
     if (error) {
       if (window === 'creation') throw error;
@@ -70,14 +75,15 @@ export async function saveDifyConversationId(
   profileId?: string | null,
   /** 最后写入这个窗口的是哪个板块，仅用于排查，不参与分档 */
   lastTaskType?: string,
-  window?: 'creation'
+  window?: 'creation',
+  lane?: string | null,
 ): Promise<void> {
   if (!conversationId) return;
   try {
     const supabase = getServiceSupabase();
     const row = {
       user_id: userId,
-      scope_key: buildScopeKey(profileId, window),
+      scope_key: buildScopeKey(profileId, window, lane),
       task_type: lastTaskType || null,
       profile_id: profileId || null,
       conversation_id: conversationId,
@@ -105,7 +111,8 @@ export async function clearDifyConversationId(
   userId: string,
   profileId?: string | null,
   expectedConversationId?: string,
-  window?: 'creation'
+  window?: 'creation',
+  lane?: string | null,
 ): Promise<void> {
   try {
     const supabase = getServiceSupabase();
@@ -113,7 +120,7 @@ export async function clearDifyConversationId(
       .from('dify_conversations')
       .delete()
       .eq('user_id', userId)
-      .eq('scope_key', buildScopeKey(profileId, window));
+      .eq('scope_key', buildScopeKey(profileId, window, lane));
     const { error } = await (expectedConversationId
       ? deletion.eq('conversation_id', expectedConversationId)
       : deletion);

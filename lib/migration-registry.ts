@@ -377,6 +377,11 @@ export const MIGRATION_REGISTRY: MigrationEntry[] = [
     columns: [],
   },
   {
+    file: "20261119_generation_reviews.sql",
+    tables: ["generation_reviews"],
+    columns: [],
+  },
+  {
     file: "admin_logs.sql",
     tables: ["admin_logs"],
     columns: [],

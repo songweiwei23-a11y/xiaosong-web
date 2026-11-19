@@ -5,6 +5,7 @@ import { saveGenerationVersion } from '@/lib/generation-task';
 import { persistCreativeHistory, type CreativeHistoryInput } from '@/lib/creative-history';
 import { recordCreationCompletion, releaseCreation, settleCreation, type CreationReservation } from '@/lib/creation-quota';
 import { saveDifyConversationId } from '@/lib/dify-conversation';
+import { generationLane } from '@/lib/generation-lane';
 import { recordGenerationSignal } from '@/lib/learning-signals';
 import { acquireCreationWindow } from '@/lib/creation-window-lock';
 import { acquireSlot, slotOptionsFromEnv } from '@/lib/generation-slots';
@@ -70,7 +71,7 @@ export async function runGenerationWork(taskId: string) {
     timer.unref();
     if (!release) {
       // After a restart the original in-process locks are gone.
-      const freeWindow = work.input.creativeWindow ? await acquireCreationWindow(row.user_id, work.input.profileId, AbortSignal.timeout(60_000)) : () => {};
+      const freeWindow = work.input.creativeWindow ? await acquireCreationWindow(row.user_id, work.input.profileId, AbortSignal.timeout(15_000), generationLane(work.input.body.taskType)) : () => {};
       release = freeWindow;
       const freeSlot = await acquireSlot(row.user_id, slotOptionsFromEnv());
       release = () => { freeSlot(); freeWindow(); };
@@ -124,7 +125,11 @@ export async function runGenerationWork(taskId: string) {
     await settleCreation(work.reservation, true, body.taskType);
     const conversationId = work.conversationScope === 'creation' ? generationConversationId : capturedConversationId;
     if (conversationId && work.conversationScope) {
-      await saveDifyConversationId(userId, conversationId, profileId, body.taskType, ...(work.conversationScope === 'creation' ? ['creation'] as const : []));
+      if (work.conversationScope === 'creation') {
+        await saveDifyConversationId(userId, conversationId, profileId, body.taskType, 'creation', generationLane(body.taskType));
+      } else {
+        await saveDifyConversationId(userId, conversationId, profileId, body.taskType);
+      }
     }
     await write({ status: 'completed', stage: 'final_save', completed_at: now(), run_token: null,
       error_code: null, error_message: null, payload: {} });

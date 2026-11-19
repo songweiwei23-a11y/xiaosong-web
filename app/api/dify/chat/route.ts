@@ -23,11 +23,8 @@ import {
   wantsNewTopics,
 } from '@/lib/topic-library'
 import { loadLatestTopicCompletion, loadPriorTopicSections, saveFollowUpTopics } from '@/lib/topic-library-server'
-import { finalizeTopicBatch, topicCountInRequest, topicRefillPrompt } from '@/lib/topic-delivery'
-import { DIRECTION_TOPIC_DELIVERY, anchorDirectionDraft, cleanTopicReference, directionAnglesPrompt, explicitParallelComparison, planDirectionTopics } from '@/lib/direction-topic-plan'
-import { loadDoneList } from '@/lib/work-insight-load'
-import { askDify } from '@/lib/dify-task'
-import { combinedReviewUsage } from '@/lib/review-verification'
+import { filterDeliveredTopics, topicCountInRequest } from '@/lib/topic-delivery'
+import { cleanTopicReference, explicitParallelComparison, planDirectionTopics, directionAnglesPrompt, DIRECTION_TOPIC_DELIVERY } from '@/lib/direction-topic-plan'
 import { difyEventError, friendlyDifyError, isContextOverflowError } from '@/lib/dify-errors'
 import { verifiedAttachments, toDifyFiles, attachmentTextBlock, CHAT_FILES_BUCKET } from '@/lib/chat-attachments-server'
 import { attachmentReadable, attachmentToText } from '@/lib/document-text'
@@ -51,8 +48,10 @@ import { localNewsSearches } from '@/lib/local-news-sources'
 import { newsPlace } from '@/lib/search-quality'
 import { searchProfileHint } from '@/lib/search-profile-hint'
 import { CREATIVE_WINDOW_RULES, loadCreativeWindowHistory, loadLatestCreativeResult } from '@/lib/creative-window'
+import { queueGenerationReview } from '@/lib/generation-review-worker'
 import { ensureGenerationTask, refreshGenerationHeartbeat, saveGenerationVersion, updateGenerationTask } from '@/lib/generation-task'
 import { streamAcceptedGeneration, UPSTREAM_GENERATION_TIMEOUT_MS } from '@/lib/generation-response'
+import { generationLane } from '@/lib/generation-lane'
 import { scopedGenerationTaskType } from '@/lib/generation-scope'
 
 /*
@@ -85,10 +84,12 @@ export async function POST(request: NextRequest) {
     let body: any
     try { body = await readJsonBody(request, owner) }
     catch (e) { return Response.json({ error: e instanceof BodyError ? e.message : '请求格式不正确' }, { status: 400 }) }
-    const { query, conversationId, profileData, initialContent, freshWindow, taskType } = body
+    const { query, conversationId, profileData, initialContent, freshWindow, taskType: requestedTaskType } = body
+    const taskType = typeof requestedTaskType === 'string' && requestedTaskType.trim() ? requestedTaskType : '自由对话'
     const profileId = body.profileId || profileData?.id || null
     const freeChatThread = body.freeChat === true
     const creativeWindow = !freeChatThread && CREATIVE_WINDOW_TASKS.has(taskType)
+    const lane = generationLane(taskType)
     const isolated = ISOLATED_TASKS.has(taskType) || hasExplicitCreationContext(body.creationSettings)
 
     // 追问走的是自由对话额度。不传 feature 会导致免费版限额失效，
@@ -121,15 +122,12 @@ export async function POST(request: NextRequest) {
     }
 
     if (creativeWindow) {
-      try {
-        releaseWindow = await acquireCreationWindow(guard.userId!, profileId, request.signal);
-      } catch {
-        return Response.json({ error: '这个档案的上一轮创作还在进行，请等它结束后继续' }, { status: 503 });
-      }
+      // 创作板块之间必须可并发；窗口函数保留为兼容出口，不再等待档案级旧任务。
+      releaseWindow = await acquireCreationWindow(guard.userId!, profileId, request.signal, lane);
     }
     // 创作追问读取服务端当前的档案会话，避免旧弹窗把窗口切回已失效的 id。
     const sharedConversationId = creativeWindow
-      ? await getDifyConversationId(guard.userId!, profileId, 'creation')
+      ? await getDifyConversationId(guard.userId!, profileId, 'creation', lane)
       : freshWindow || isolated ? null : await getDifyConversationId(guard.userId!, profileId)
     const useConversationId = (creativeWindow ? sharedConversationId : conversationId || sharedConversationId) || ''
     const previousTopic = askingNewTopics && sharedConversationId
@@ -137,7 +135,7 @@ export async function POST(request: NextRequest) {
       : null;
     let windowRestart: 'expired' | 'context' | undefined;
     const clearAttemptedConversation = () => creativeWindow
-      ? clearDifyConversationId(guard.userId!, profileId, useConversationId, 'creation')
+      ? clearDifyConversationId(guard.userId!, profileId, useConversationId, 'creation', lane)
       : clearDifyConversationId(guard.userId!, profileId, useConversationId)
     /*
      * 自由对话：一个线程一个 Dify 会话（2026-11-01，整改方案 1.4）。
@@ -449,43 +447,11 @@ export async function POST(request: NextRequest) {
                 if (draftSaved) await updateGenerationTask({ taskId: generationTask.id, status: 'draft_saved', stage: 'draft_save' });
                 sendTask({ event: 'draft_saved', version, saved: version !== null, stage: 'draft_save' });
               }
-              if (askingNewTopics && hasContent && receivedEnd && !upstreamFailed && guard.userId) {
-                sendEvent({ event: 'status', message: '正在逐条核对选题，撞题会自动补写' });
-                const done = profileId ? await loadDoneList(guard.userId, profileId) : [];
-                const current = typeof initialContent === 'string' ? splitTopicSections(initialContent.slice(0, 16_000)) : [];
-                const draft = topicContext && !angles.length ? '' : anchorDirectionDraft(answerText, angles);
-                const result = await finalizeTopicBatch(draft, [...current, ...(previousTopic?.topics ?? []), ...priorTopics, ...done.map(({ title }) => ({ title, body: '' }))],
-                  topicRequestCount ?? (splitTopicSections(answerText).length || 3), async (refill) => {
-                    const conversationId = conversationIdFromResponse || difyPayload.conversation_id;
-                    if (!conversationId) return '';
-                    const freshAngles = topicContext ? await planDirectionTopics(topicContext, refill.count, refill.avoid, undefined, refill.preferredElements, refill.blocked) : [];
-                    if (topicContext && !freshAngles.length) return '';
-                    const prompt = topicContext
-                      ? [directionAnglesPrompt(topicContext, freshAngles, refill.count), topicRefillPrompt(refill, true), DIRECTION_TOPIC_DELIVERY].join('\n\n')
-                      : topicRefillPrompt(refill);
-                    const reply = await askDify(prompt, guard.userId!, topicContext ? '' : searchQuery, {
-                      conversationId, signal: AbortSignal.timeout(150_000),
-                    });
-                    if (!reply.ok) return '';
-                    usageMetadata = combinedReviewUsage(usageMetadata, reply.completion.usage ?? {}, 'topic_refill_steps');
-                    return anchorDirectionDraft(reply.text, freshAngles);
-                  }, { directionSeed: !!topicContext, topicContext });
-                const { text, ...batch } = result;
-                sendEvent({ event: 'topic_batch', ...batch });
-                if (text) sendEvent({ event: 'message_replace', answer: text, topic_draft: !result.checked });
-                if (result.count) {
-                  answerText = text;
-                }
-                if (!result.count || (topicContext && !result.checked)) {
-                  upstreamFailed = true;
-                  if (generationTask && result.count) {
-                    const version = await saveGenerationVersion({ taskId: generationTask.id, kind: 'processed', stage: 'topic_review', result: text });
-                    draftSaved ||= version !== null;
-                  }
-                  sendEvent({ event: 'error', message: !result.checked ? '选题核对暂未完成，请稍后重试' : '这次没有生成可交付的新选题，请调整要求后再试' });
-                }
-              }
               if (hasContent && answerText.trim() && receivedEnd && !upstreamFailed && guard.userId) {
+                const deliveredTopics = askingNewTopics
+                  ? filterDeliveredTopics(answerText, [...(previousTopic?.topics ?? []), ...priorTopics], topicRequestCount)
+                  : null;
+                if (deliveredTopics) answerText = deliveredTopics.text;
                 generationCompleted = true
                 // key 必须与 api-guard 的 featureMap 完全一致（驼峰 freeChat）。
                 // 此处曾传 'chat'，映射不到列名，扣减被静默跳过，用了不计次。
@@ -512,6 +478,11 @@ export async function POST(request: NextRequest) {
                   if (version !== null) {
                     await updateGenerationTask({ taskId: generationTask.id, status: 'completed', stage: 'final_save', completed: true });
                     sendTask({ event: 'final_saved', version, saved: true, stage: 'final_save' });
+                    void queueGenerationReview({
+                      taskId: generationTask.id, userId: guard.userId, profileId, taskType, version, result: answerText,
+                      ...(deliveredTopics?.removed ? { initialIssues: [{ kind: 'duplicates', detail: `本次已移除 ${deliveredTopics.removed} 条与历史重复的选题；当前保留 ${deliveredTopics.count}/${deliveredTopics.requested} 条。` }] } : {}),
+                    });
+                    sendTask({ event: 'review_queued', stage: 'background_review', message: '正文已交付，后台正在检查；发现问题会显示在结果旁' });
                   } else {
                     await updateGenerationTask({ taskId: generationTask.id, status: 'partial_saved', stage: 'final_save', errorCode: 'VERSION_SAVE_FAILED', errorMessage: '最终版本暂未同步，当前正文仍可使用' });
                     sendTask({ event: 'partial_saved', message: '最终版本暂未同步，当前正文仍可使用' });
@@ -523,7 +494,7 @@ export async function POST(request: NextRequest) {
                 }
 
                 if (creativeWindow && conversationIdFromResponse) {
-                  await saveDifyConversationId(guard.userId, conversationIdFromResponse, profileId, taskType, 'creation')
+                  await saveDifyConversationId(guard.userId, conversationIdFromResponse, profileId, taskType, 'creation', lane)
                 } else if (conversationIdFromResponse && !isolated && !freeChatThread) {
                   await saveDifyConversationId(
                     guard.userId,

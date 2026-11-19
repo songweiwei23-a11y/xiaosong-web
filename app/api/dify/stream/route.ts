@@ -1,9 +1,8 @@
-import { queueGenerationWork } from '@/lib/generation-worker';
+import { generationLane } from '@/lib/generation-lane';
+import { queueGenerationReview } from '@/lib/generation-review-worker';
 import { streamAcceptedGeneration, UPSTREAM_GENERATION_TIMEOUT_MS } from '@/lib/generation-response';
 import { scopedGenerationTaskType } from '@/lib/generation-scope';
-import { processGeneration, type ProcessingInput, type ProcessingState } from '@/lib/generation-processing';
 import { NextRequest } from 'next/server';
-import { reviewSource } from '@/lib/review-verification';
 import { reserveCreation, releaseCreation, recordCreationCompletion, completionUsage, creationRequestFingerprint, type CreationCompletion, type CreationReservation } from '@/lib/creation-quota';
 import { acquireSlot, slotOptionsFromEnv } from '@/lib/generation-slots';
 import { acquireCreationWindow } from '@/lib/creation-window-lock';
@@ -23,12 +22,11 @@ import {
   NO_REPEAT_LIMIT,
   NO_REPEAT_TASKS,
   ISOLATED_TASKS,
-  CURRENT_CREATIVE_TASKS,
   CREATIVE_WINDOW_TASKS,
   wantsNewTopics,
 } from '@/lib/topic-library';
 import { loadLatestTopicCompletion, loadPriorTopicSections } from '@/lib/topic-library-server';
-import { continueTopicPrompt, TOPIC_BATCH_MAX } from '@/lib/topic-delivery';
+import { continueTopicPrompt, filterDeliveredTopics, TOPIC_BATCH_MAX } from '@/lib/topic-delivery';
 import { isTopicDirectionSource } from '@/lib/creation-continuation';
 import { DIRECTION_TOPIC_DELIVERY, directionAnglesPrompt, directionTopicContext, planDirectionTopics } from '@/lib/direction-topic-plan';
 import { industryKeysOf } from '@/lib/viral-elements';
@@ -161,6 +159,7 @@ export async function POST(req: NextRequest) {
     const explicitCreation = hasExplicitCreationContext(creationSettings);
     const profileId = body.profileId || body.profile_id || null;
     const creativeWindow = CREATIVE_WINDOW_TASKS.has(body.taskType);
+    const lane = generationLane(body.taskType);
     const topicTask = NO_REPEAT_TASKS.has(body.taskType);
     const textInput = (value: unknown) => typeof value === 'string' ? value.trim() : '';
     const sourceReference = textInput(body.inputs?.sourceReference);
@@ -358,7 +357,7 @@ export async function POST(req: NextRequest) {
     if (generationTask) await updateGenerationTask({ taskId: generationTask.id, status: 'queued', stage: 'queue' });
     // 排队等名额：等太久或队列满就明确失败（额度同步释放），不让请求无限挂着
     try {
-      if (creativeWindow) releaseWindow = await acquireCreationWindow(guard.userId!, profileId, generationSignal);
+      if (creativeWindow) releaseWindow = await acquireCreationWindow(guard.userId!, profileId, generationSignal, lane);
       releaseSlot = await acquireSlot(guard.userId!, slotOptionsFromEnv(), 0);
     } catch (err) {
       await releaseCreation(reservation);
@@ -371,7 +370,7 @@ export async function POST(req: NextRequest) {
       });
     }
     const existingConversationId = creativeWindow
-      ? await getDifyConversationId(guard.userId!, profileId, 'creation')
+      ? await getDifyConversationId(guard.userId!, profileId, 'creation', lane)
       : isolated ? null : await getDifyConversationId(guard.userId!, profileId);
     if (existingConversationId) difyRequestBody.conversation_id = existingConversationId;
     const previousTopic = topicTask && existingConversationId
@@ -418,7 +417,7 @@ export async function POST(req: NextRequest) {
       difyRequestBody.inputs.query = recoveredQuery;
     };
     const clearAttemptedConversation = (id: string) => creativeWindow
-      ? clearDifyConversationId(guard.userId!, profileId, id, 'creation')
+      ? clearDifyConversationId(guard.userId!, profileId, id, 'creation', lane)
       : clearDifyConversationId(guard.userId!, profileId, id);
     const generateStart = Date.now();
     let response = await callDify();
@@ -459,14 +458,6 @@ export async function POST(req: NextRequest) {
     let completionTerminal: CreationCompletion['terminal'] | undefined;
     let usageMetadata: Record<string,unknown> = {};
     const userId = guard.userId!;
-    const sourceForReview = body.taskType === '审稿优化' ? reviewSource(body) : '';
-    const boundedTask = body.taskType === '标题封面' || body.taskType === '跨行业二创';
-    // 需要事后校对/修复的任务：正文照样边生成边显示，结束后若被改过，用 message_replace 整篇替换
-    const needsCheck = !!sourceForReview || boundedTask || topicTask ||
-      (['内容规划', '创作方向'].includes(body.taskType) && !!(body.historyInput?.count || body.inputs?.count));
-    const expectedCount = body.taskType === '标题封面' ? creationSettings.titleCount : body.historyInput?.count ?? body.inputs?.count;
-    // 兼容尚未刷新页面的旧客户端：主题是用户直接输入，不能扫描含通用规则的query。
-    const boundedIntent = creationSettings.userIntent || creationSettings.topic || '';
     const encoder = new TextEncoder();
 
     const stream = new ReadableStream({
@@ -593,6 +584,8 @@ export async function POST(req: NextRequest) {
         };
 
         let draftVersionSaved = false;
+        let reviewRequested = false;
+        let deliveredTopics: ReturnType<typeof filterDeliveredTopics> | null = null;
         try {
           if (webSession.initialEvent) send(webSession.initialEvent);
           if (generationTask) await updateGenerationTask({ taskId: generationTask.id, status: 'generating', stage: 'generate', expectedStatus: 'queued' });
@@ -646,12 +639,12 @@ export async function POST(req: NextRequest) {
           stages.push({ stage: 'generate', ms: Date.now() - generateStart, ok: outcome.kind === 'done' });
           /*
            * 正文写完了（2026-11-03 产品方选 A）：先告诉页面，按钮马上停转；下面的核对、修正照样一道不少，
-           * 做完有改动会用 message_replace 整篇换掉，最后照常发 message_end。
-           * 审稿这类要校对通过才算数的（needsCheck）不发：没通过时草稿会被清掉，不能先当成写完。
+           * 正文一旦交付，后台检查只保存结果旁的标注，绝不替换正文。
+           * 所有板块的正文结束后都立即交付；质量检查只在后台记录标注。
            */
-          if (outcome.kind === 'done' && !needsCheck && fullResponse.trim()) {
+          // 正文一旦结束便先交付：审核/修复只能后台运行，不能阻塞结果或其它板块。
+          if (outcome.kind === 'done' && fullResponse.trim()) {
             send({ event: 'draft_done' });
-            sendProgress('正文已生成，正在保存并核对细节，页面可以继续查看当前结果');
           }
           // 模型原始输出：后面的整理可能把结构块改坏，拆解要拿它来还原（见 keepStructureBlock）
           const rawResponse = fullResponse;
@@ -676,49 +669,18 @@ export async function POST(req: NextRequest) {
             }
             await historySave;
           }
+          // 后台审核不再占用主流：正文、草稿和额度结算优先完成。
+          // 审核任务只会记录对应版本的问题，绝不能改写或清空 fullResponse。
           if (outcome.kind === 'done' && rawResponse.trim()) {
-            const input: ProcessingInput = {
-              body: { taskType: body.taskType, personalRequirements: body.personalRequirements, reviewMaterial: body.reviewMaterial,
-                inputs: { personalRequirement: body.inputs?.personalRequirement, originContent: body.inputs?.originContent },
-                historyInput: { originContent: body.historyInput?.originContent, count: body.historyInput?.count ?? body.inputs?.count,
-                  contentMix: body.historyInput?.contentMix ?? body.inputs?.contentMix, scriptsShare: body.historyInput?.scriptsShare ?? body.inputs?.scriptsShare,
-                  pickedRoutes: body.historyInput?.pickedRoutes, routeManual: body.historyInput?.routeManual } },
-              userId, profileId, query, searchQuery, creationSettings, expectedCount, boundedIntent,
-              boundedTask, sourceForReview, factMaterial, personaFacts, topicTask, topicPlan, topicContext,
-              priorTopics, previousTopic, requestedTopics, directionSeed, generationConversationId: generationConversationId || '', creativeWindow, rawResponse,
-            };
-            const state: ProcessingState = { fullResponse, capturedConversationId, capturedMessageId, completionTerminal, usageMetadata, outcome, nextStep: 0 };
-            if (generationTask && draftVersionSaved && req.headers.get('x-generation-resume') === '1') {
-              const freeSlot = releaseSlot;
-              const freeWindow = releaseWindow;
-              const release = () => { freeSlot(); freeWindow(); };
-              releaseSlot = () => {};
-              releaseWindow = () => {};
-              try {
-                await queueGenerationWork(generationTask.id, {
-                  input, state, reservation: reservation!, timings: stages,
-                  history: durableHistory && historyDb ? { id: body.historyId, taskType: body.taskType, profileId: historyProfileId,
-                    inputData: body.historyInput && typeof body.historyInput === 'object' ? body.historyInput : {} } : undefined,
-                  conversationScope: creativeWindow ? 'creation' : (!isolated || CURRENT_CREATIVE_TASKS.has(body.taskType)) ? 'shared' : undefined,
-                  telemetry: { main_calls: mainCalls, ...(creativeWindow ? { creation_window: {
-                    mode: windowRestart ? 'recovered' : existingConversationId ? 'continued' : 'started',
-                    restart: windowRestart, same_settings: !windowRestart && continuedWithSameSettings } } : {}) },
-                }, release);
-                sendTask({ event: 'processing_detached', status: 'post_processing', stage: 'worker_ready' });
-              } catch {
-                release();
-                sendTask({ event: 'error', message: '后台交接未确认，草稿已保存，请重新查看任务。' });
-              } finally {
-                clearInterval(heartbeat);
-                if (!clientGone) { try { controller.close(); } catch { /* disconnected */ } }
-              }
-              return;
+            deliveredTopics = topicTask ? filterDeliveredTopics(fullResponse, [...(previousTopic?.topics ?? []), ...priorTopics], requestedTopics) : null;
+            if (deliveredTopics) {
+              fullResponse = deliveredTopics.text;
+              if (deliveredTopics.removed) send({ event: 'topic_batch', requested: deliveredTopics.requested, count: deliveredTopics.count, checked: true, removed: deliveredTopics.removed, replaced: 0 });
             }
-            const processed = await processGeneration(input, state, traced, send);
-            ({ fullResponse, capturedConversationId, capturedMessageId, completionTerminal, usageMetadata, outcome } = processed);
+            reviewRequested = true;
           }
           // 失败时保留已经生成的正文：用户可以复制、刷新后从历史恢复，不能因为后处理暂时失败而把整批清空。
-          if (outcome.kind !== 'done' && needsCheck && shownText) {
+          if (outcome.kind !== 'done' && shownText) {
             if (topicTask && fullResponse.trim() && fullResponse !== shownText) showFullText(fullResponse);
             const message = draftVersionSaved
               ? '后续核对暂未完成，已保存草稿，可稍后恢复'
@@ -764,6 +726,13 @@ export async function POST(req: NextRequest) {
               if (version !== null) {
                 await updateGenerationTask({ taskId: generationTask.id, status: 'completed', stage: 'final_save', completed: true });
                 sendTask({ event: 'final_saved', version, saved: true, stage: 'final_save' });
+                if (reviewRequested) {
+                  void queueGenerationReview({
+                    taskId: generationTask.id, userId, profileId, taskType: body.taskType, version, result: fullResponse, source: factMaterial,
+                    ...(deliveredTopics?.removed ? { initialIssues: [{ kind: 'duplicates', detail: `本次已移除 ${deliveredTopics.removed} 条与历史重复的选题；当前保留 ${deliveredTopics.count}/${deliveredTopics.requested} 条。` }] } : {}),
+                  });
+                  sendTask({ event: 'review_queued', stage: 'background_review', message: '正文已交付，后台正在检查；发现问题会显示在结果旁' });
+                }
               } else {
                 await updateGenerationTask({ taskId: generationTask.id, status: 'partial_saved', stage: 'final_save', errorCode: 'VERSION_SAVE_FAILED', errorMessage: '最终版本暂未同步，草稿仍可使用' });
                 sendTask({ event: 'partial_saved', message: '最终版本暂未同步，草稿仍可使用' });
@@ -782,8 +751,8 @@ export async function POST(req: NextRequest) {
               void recordGenerationSignal({ userId: userId!, profileId: profileId ?? null, board: getFeatureFromTaskType(body.taskType), result: fullResponse }); }
             catch { send({ event: 'quota_warning', message: '内容已生成，额度同步稍有延迟，请保留结果' }); }
             if (creativeWindow && generationConversationId) {
-              await saveDifyConversationId(userId, generationConversationId, profileId, body.taskType, 'creation');
-            } else if (!creativeWindow && (!isolated || CURRENT_CREATIVE_TASKS.has(body.taskType)) && capturedConversationId) {
+              await saveDifyConversationId(userId, generationConversationId, profileId, body.taskType, 'creation', lane);
+            } else if (!creativeWindow && !isolated && capturedConversationId) {
               await saveDifyConversationId(userId, capturedConversationId, profileId, body.taskType || '未知');
             }
             // 窗口先存下来，收到完成事件后立即再生成也能接上。

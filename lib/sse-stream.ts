@@ -50,9 +50,11 @@ export interface ReadDifyStreamOptions {
   onPartialSaved?: (message: string) => void;
   /** 最终版本已经保存 */
   onFinalSaved?: (saved: boolean) => void;
+  /** 后台审核已入队；正文已经可用，发现的问题只在结果旁标注。 */
+  onReviewQueued?: (message: string) => void;
   /**
    * 正文写完了、服务端开始核对修正时调用（2026-11-03）：页面据此停转圈，改成一行「正在核对」的小字。
-   * 流还会继续读，核对改了稿会整篇替换，读到结束标记才返回。
+   * 主流收到 message_end 后立刻结束；后台审核通过任务接口刷新为结果旁标注。
    */
   onDraftDone?: (full: string) => void;
 }
@@ -233,6 +235,10 @@ export async function readDifyStream(
           if (data.event === 'draft_saved' && data.saved) status = 'draft_saved';
           if (data.event === 'partial_saved' || data.event === 'recoverable_failed') status = data.event;
           if (status) options.onTaskStage?.({ taskId: data.taskId, status, stage: data.stage || status, message: data.message });
+        }
+        if (data.event === 'review_queued') {
+          options.onReviewQueued?.(typeof data.message === 'string' ? data.message : '正文已交付，后台正在检查；发现问题会显示在结果旁');
+          continue;
         }
         if (data.event === 'draft_saved') {
           options.onDraftSaved?.(data.saved === true);

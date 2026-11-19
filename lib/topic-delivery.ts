@@ -36,6 +36,27 @@ export async function prepareTopicDraft(text: string, ask: (prompt: string) => P
   return (await polishReality(smooth.text, ask)).text;
 }
 
+export function filterDeliveredTopics(text: string, references: TopicSection[], requested?: number): { text: string; removed: number; count: number; requested: number } {
+  const topics = splitTopicSections(text);
+  const duplicate = exactDuplicates(topics, references);
+  const limit = typeof requested === 'number' && requested > 0 ? requested : topics.length;
+  const edits = new Map<number, TopicSection | null>();
+  let kept = 0;
+  for (const [index, topic] of topics.entries()) {
+    if (duplicate.has(index) || kept >= limit) edits.set(index, null);
+    else {
+      edits.set(index, topic);
+      kept++;
+    }
+  }
+  return {
+    text: editTopicSections(text, edits),
+    removed: topics.length - kept,
+    count: kept,
+    requested: limit,
+  };
+}
+
 /** 优先比较内容方向和拍摄动作，压缩掉平台、标签等固定字段。 */
 function brief(topic: TopicSection) {
   const lines = topic.body.split('\n').map((line) => line.trim()).filter(Boolean);
