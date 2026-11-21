@@ -147,7 +147,9 @@ export function splitBreakdownResult(result: string, profileResources = ''): { r
   const rest = result.slice(from);
   const open = rest.match(/```json[ \t]*\r?\n?/);
   if (!open || open.index === undefined) {
-    return { report: head >= 0 ? result.slice(0, head).trimEnd() : result, templates: [], hasStructure: false, incomplete: false };
+    // 没有 JSON 代码块（模型把方向写成了表格或散文）：整份照常显示，不能从「变现方向」标题处截掉——
+    // 文字拆解的方向写在最前面，原来这里只留标题之前的内容，几乎整份报告都被藏起来了（2026-11-22）
+    return { report: result, templates: [], hasStructure: false, incomplete: false };
   }
   const bodyStart = open.index + open[0].length;
   const closeAt = rest.indexOf('```', bodyStart);
@@ -235,4 +237,59 @@ export function directionSettings(t: BreakdownTemplate): { purpose?: string; pur
     focusContent: focus || undefined,
     topic: t.direction || t.name || undefined,
   };
+}
+
+/**
+ * 文字拆解的交付检查（2026-11-22，产品方：拆完要有 5 条按我的账号能复刻拍摄的内容）。
+ * 视频拆解的五条由 lib/video-report 单独生成并核对；文字拆解的方向和分析一起写，原来没有任何「要 5 条」的检查。
+ * 返回的问题只进补写提示词，不进正文。
+ */
+export function breakdownDirectionIssues(text: string, profileMode: boolean): string[] {
+  const s = splitBreakdownResult(text);
+  if (!s.hasStructure) return ['没有写出「变现方向」的 ```json 代码块'];
+  const issues: string[] = [];
+  if (s.incomplete) issues.push('JSON 代码块没写完整或格式有误');
+  if (s.templates.length !== 5) issues.push(`读出 ${s.templates.length} 条，要正好 5 条`);
+  if (new Set(s.templates.map((t) => t.name)).size < s.templates.length) issues.push('有两条作品名相同，五条要各不相同');
+  for (const t of s.templates) {
+    if (/X{2,}|【行业】|某某|待填/.test(`${t.name}${t.direction}`)) issues.push(`第 ${t.no} 条还有占位符，写成这个账号具体的作品`);
+    if (profileMode && !t.profile_fit) issues.push(`第 ${t.no} 条没写 profile_fit（用档案里的哪项素材或能力拍）`);
+    if (!t.segments.some((g) => g.do)) issues.push(`第 ${t.no} 条没有写具体拍什么（segments 的 do）`);
+  }
+  return issues;
+}
+
+/** 补写方向块的提示词：只重写 JSON 这一节，拆解正文不动 */
+export function buildDirectionRepairPrompt(p: { query: string; draft: string; issues: string[] }): string {
+  return `【任务：补写拆解的「变现方向」】下面是一次拆解的原始要求，和已经写好的拆解正文。正文里的「变现方向」这一节有问题：
+${p.issues.map((i) => `- ${i}`).join('\n')}
+
+只重写这一节：输出一个 \`\`\`json 代码块，5 条写全，字段和要求完全照原始要求里「变现方向」那一节。不要输出代码块以外的任何文字，不要重写拆解正文。
+
+## 原始要求
+${p.query}
+
+## 已经写好的拆解正文
+${splitBreakdownResult(p.draft).report}`;
+}
+
+/**
+ * 把补写出的方向块换进原稿：只换 JSON 代码块，正文一字不动。
+ * 原稿的结构块没闭合（被截断）时，那截残块本来就不显示，换掉它；没有结构块就放在「变现方向」标题后面，没有标题就放在最前面。
+ * 补写稿里读不出合格的 JSON 就返回 null，原稿照旧。
+ */
+export function applyDirectionRepair(draft: string, repaired: string): string | null {
+  const block = findStructureBlock(repaired);
+  if (!block || !parsesAsJson(block.inner)) return null;
+  const fresh = repaired.slice(block.start, block.end);
+  const old = findStructureBlock(draft);
+  if (old) return draft.slice(0, old.start) + fresh + draft.slice(old.end);
+  const unclosed = draft.search(/```json/);
+  if (unclosed >= 0) return draft.slice(0, unclosed) + fresh + '\n';
+  const heading = draft.search(/^#{2,4}\s*(?:八[、.．]\s*)?变现方向[^\n]*\n/m);
+  if (heading >= 0) {
+    const at = draft.indexOf('\n', heading) + 1;
+    return draft.slice(0, at) + '\n' + fresh + '\n\n' + draft.slice(at);
+  }
+  return `### 变现方向（二创结构，5 个）\n\n${fresh}\n\n${draft}`;
 }

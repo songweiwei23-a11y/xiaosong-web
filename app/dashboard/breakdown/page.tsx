@@ -553,7 +553,17 @@ export default function BreakdownPage() {
 
       {!running && result && (() => {
         const split = resultParts;
-        if (!split.hasStructure) return null;
+        // 没读出方向块要明说（原来直接不显示，用户只看到「没给 5 条」）；服务端还在写第十三章时先说在写，报错时错误栏已经说了
+        if (!split.hasStructure) {
+          if (error) return null;
+          return (
+            <section className="glass-panel mt-4 rounded-2xl p-4">
+              <p className="text-[13px] text-muted-foreground">
+                {finishing ? "正在按你的账号档案生成 5 条能拍的作品，写好会出现在这里。" : "这份拆解没有读出 5 条可拍的方向，可以重新拆解一次。"}
+              </p>
+            </section>
+          );
+        }
         if (!split.templates.length) {
           return (
             <section className="glass-panel mt-4 rounded-2xl p-4">

@@ -42,10 +42,13 @@ ${mode === 'full' ? `**不要用一张十几列的大表**。节奏一览：| �
 - **作用**：为什么此时用这一镜，其证据或情绪作用` : '按原编号各写画面动作、关键声画证据和作用。相同机位与置景只集中交代一次；开场、首次证据、转折、兑现镜仍写细。'}`;
 }
 
+// 广告法整理会把「最值得」改成「值得」（lib/output-guard）：章名比对时不计「最」，否则第十二章每次都被当成缺章、多调一次模型
+const sameTitle = (a: string, b: string) => a.replace(/最/g, '') === b.replace(/最/g, '');
+
 function sections(text: string) {
   const map = new Map<number, string>();
   const matches = [...text.matchAll(/^#{2,3}[ \t]+(\d{1,2})[ \t.、．｜|：:）)]+([^\n]*)$/gm)].filter(m =>
-    chapters[Number(m[1]) - 1]?.[0] === m[2].trim().replace(/\*\*/g, ''));
+    sameTitle(chapters[Number(m[1]) - 1]?.[0] ?? '\0', m[2].trim().replace(/\*\*/g, '')));
   matches.forEach((m, i) => {
     const n = Number(m[1]);
     const body = text.slice(m.index! + m[0].length, matches[i + 1]?.index).trim();

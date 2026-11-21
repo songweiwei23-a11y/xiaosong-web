@@ -12,7 +12,8 @@ import { anchorDirectionDraft } from '@/lib/direction-topic-plan';
 import { loadDoneList } from '@/lib/work-insight-load';
 import { seasonMisstatements } from '@/lib/time-anchor';
 import { sanitizeOutput, stripInternalLeaks } from '@/lib/output-guard';
-import { keepStructureBlock } from '@/lib/breakdown-templates';
+import { keepStructureBlock, breakdownDirectionIssues, buildDirectionRepairPrompt, applyDirectionRepair, splitBreakdownResult } from '@/lib/breakdown-templates';
+import { completeVideoReport } from '@/lib/video-report';
 import { CHUNK_TRIGGER_CHARS, fixInChunks, mergeUsage } from '@/lib/fact-fix-chunks';
 import { scriptRepairReason, buildScriptRepairPrompt, acceptScriptRepair, scriptRepairLimited, spokenStep, explicitBudget, trimSpokenStep } from '@/lib/script-repair';
 import { holdUnsupported } from '@/lib/evidence-guard';
@@ -54,6 +55,8 @@ export interface ProcessingInput {
   generationConversationId: string;
   creativeWindow: boolean;
   rawResponse: string;
+  /** 视频拆解随消息发过的截图 id：补章节、补镜头卡片要再看图（见 lib/video-report） */
+  videoImageIds?: string[];
 }
 
 export interface ProcessingState {
@@ -284,8 +287,50 @@ export async function processGeneration(
       // 拆解的变现方向是 JSON：按行的整理改坏了就换回模型原文里的结构块（2026-10-15）
     }],
     ['structure_check', async () => {
+      /*
+       * 视频拆解（2026-11-22 补接）：第一轮提示词只写到第十二章，并告诉模型「第十三章五个新作品另行生成」，
+       * 但 caabb28 上线时这一步没接上，用户拆完拿不到 5 条按档案能拍的作品（长视频的逐镜卡片也缺）。
+       * completeVideoReport 补缺章、分批补镜头卡片、再按档案生成并核对五个方向；写不齐就明说「拆片未完成」，不交半成品。
+       */
+      if (outcome.kind === 'done' && body.taskType === '拆解爆款' && input.videoImageIds?.length && fullResponse.trim()) {
+        const images = input.videoImageIds;
+        try {
+          fullResponse = await completeVideoReport(fullResponse, query, async (q, withImages, stage) => {
+            send({ event: 'status', message: `正在${stage}` });
+            const r = await traced('video_report', () => askDify(q, userId, '', { signal: AbortSignal.timeout(240_000), ...(withImages ? { imageFileIds: images } : {}) }));
+            if (!r.ok) throw new Error(`拆片未完成：${r.message}`);
+            usageMetadata = combinedReviewUsage(usageMetadata, r.completion.usage ?? {}, 'video_report_steps');
+            return r.text;
+          }, (report) => send({ event: 'message_replace', answer: report }));
+        } catch (e) {
+          const message = e instanceof Error && e.message.startsWith('拆片未完成') ? e.message : '拆片未完成：后续章节和五个方向没有写完，请重试';
+          console.warn('[video-report]', message);
+          outcome = { kind: 'error', message };
+          return;
+        }
+      }
       if (outcome.kind === 'done' && body.taskType === '拆解爆款' && fullResponse.trim()) {
         fullResponse = keepStructureBlock(rawResponse, fullResponse);
+      }
+      /*
+       * 文字拆解（2026-11-22）：方向和分析一起写，不到 5 条、JSON 坏了、还有占位符，或有档案却没写档案依据，就补写一次——
+       * 只重写方向那个代码块，正文一字不动；问题只进补写提示词，不进正文。补写稿问题更少、条数不降才采用，否则原稿照旧，页面照常提示。
+       */
+      if (outcome.kind === 'done' && body.taskType === '拆解爆款' && !input.videoImageIds?.length && fullResponse.trim()) {
+        const profileMode = query.includes('- 档案名称：');
+        const issues = breakdownDirectionIssues(fullResponse, profileMode);
+        if (issues.length) {
+          send({ event: 'status', message: '正在补齐 5 条可拍的方向' });
+          const before = splitBreakdownResult(fullResponse).templates.length;
+          const repaired = await traced('direction_repair', () => askDify(buildDirectionRepairPrompt({ query, draft: fullResponse, issues }), userId, '', { signal: AbortSignal.timeout(240_000) })
+            .catch(() => ({ ok: false as const, message: '补写方向未完成' })));
+          const merged = repaired.ok ? applyDirectionRepair(fullResponse, repaired.text) : null;
+          const after = merged ? breakdownDirectionIssues(merged, profileMode) : null;
+          const accepted = !!merged && !!after && after.length < issues.length && splitBreakdownResult(merged).templates.length >= before;
+          console.log('[direction-repair]', '问题', issues.length, '补写', repaired.ok, '补后问题', after ? after.length : '-', '采用', accepted);
+          if (repaired.ok) usageMetadata = combinedReviewUsage(usageMetadata, repaired.completion.usage ?? {}, 'direction_repair_steps');
+          if (accepted && merged) fullResponse = merged;
+        }
       }
       if (outcome.kind === 'done' && hasObviousCutoff(fullResponse)) {
         outcome = { kind: 'error', message: '回答在结构标签处中断，请重试' };

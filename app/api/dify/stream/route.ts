@@ -693,6 +693,7 @@ export async function POST(req: NextRequest) {
               userId, profileId, query, searchQuery, creationSettings, expectedCount, boundedIntent,
               boundedTask, sourceForReview, factMaterial, personaFacts, topicTask, topicPlan, topicContext,
               priorTopics, previousTopic, requestedTopics, directionSeed, generationConversationId: generationConversationId || '', creativeWindow, rawResponse,
+              ...(videoReport ? { videoImageIds: difyImageFiles(body.imageFileIds).files!.map((f) => f.upload_file_id) } : {}),
             };
             const state: ProcessingState = { fullResponse, capturedConversationId, capturedMessageId, completionTerminal, usageMetadata, outcome, nextStep: 0 };
             if (generationTask && draftVersionSaved && req.headers.get('x-generation-resume') === '1') {
