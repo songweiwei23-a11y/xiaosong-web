@@ -2,7 +2,7 @@
 import type { HandoffPayload } from '@/lib/handoff';
 import { useAutoCreationSetup } from '@/hooks/useAutoCreationSetup';
 import { CreationSetupNotice } from '@/components/workspace/CreationSetupNotice';
-import { cleanTitle, settingsForResult, durationSeconds, scriptReasonIds, FOUR_SCRIPT_CHOICES, fourScriptOfStructure } from '@/lib/creation-settings';
+import { cleanTitle, settingsForResult, durationSeconds, scriptReasonIds, FOUR_SCRIPT_CHOICES, fourScriptOfStructure, isPlanningFourOnlyPolicy } from '@/lib/creation-settings';
 import { routeKeyOf, routeFields } from '@/lib/script-route';
 import { ScriptRoutePicker } from '@/components/workspace/ScriptRoutePicker';
 import { ContractNotice } from '@/components/workspace/ContractNotice';
@@ -185,6 +185,9 @@ export default function ScriptPage() {
   // 当前结果区展示的是哪条历史，用于在列表里高亮。
   // 新生成时清空——此时结果区的内容还没入库，不属于任何一条历史。
   const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
+  const [topicInstanceId, setTopicInstanceId] = useState<string | undefined>();
+  const [topicHistoryId, setTopicHistoryId] = useState<string | undefined>();
+  const [topicQuality, setTopicQuality] = useState<HandoffPayload['topicQuality']>();
 
   const router = useRouter();
 
@@ -242,6 +245,9 @@ export default function ScriptPage() {
 
   useEffect(() => {
     const data = takeHandoff();
+    if (data?.topicInstanceId) setTopicInstanceId(data.topicInstanceId);
+    if (data?.topicHistoryId) setTopicHistoryId(data.topicHistoryId);
+    if (data?.topicQuality) setTopicQuality(data.topicQuality);
     if (data) setIncomingSetup(data);
     if (!data) return;
     setOriginContent(data.originContent || data.sourceContent || '');
@@ -276,6 +282,9 @@ export default function ScriptPage() {
     const carriedTopic = cleanTitle(setup.settings?.topic || setup.topic || work.title);
     setWorkTitle(carriedTopic);
     setTopic(carriedTopic);
+    setTopicInstanceId(setup.topicInstanceId);
+    setTopicHistoryId(setup.topicHistoryId);
+    setTopicQuality(setup.topicQuality);
     setHandoffFrom("创作进度");
     const last = latestOf(work, "脚本生成");
     if (last) {
@@ -325,13 +334,16 @@ export default function ScriptPage() {
     setOpeningCard(s.openingCards?.[0] || '');
     setDealReasons(scriptReasonIds(s.dealReasons || []));
   });
+  // 新内容规划、创作方向带来的链只用四大脚本：页面残留或交接带来的计名都不生效（见 lib/creation-settings）。
+  const fourOnlyChain = isPlanningFourOnlyPolicy(autoSetup.settings.routePolicy);
+  const chainTactic = fourOnlyChain ? AUTO_TACTIC : tactic;
   // 选了 36 计就不带四大脚本的脚本类型（两派只选一派，见 lib/script-route）
-  const autoScriptType = Boolean((!autoSetup.settings.scriptType && !scriptTypePicked) || (tactic && tactic !== AUTO_TACTIC));
+  const autoScriptType = Boolean((!autoSetup.settings.scriptType && !scriptTypePicked) || (chainTactic && chainTactic !== AUTO_TACTIC));
   // 和助理共用同一个算法（lib/boards/script-query），同样的输入得到同样的创作设置
   const currentSettings = scriptCreationSettings({
     topic, platform, durationMode, duration, customDuration, scriptType, autoScriptType, scriptRole, effectiveRole,
     style, customStyle, targetGroup, customTargetGroup, industry, customIndustry, boomElements, dealReasons, additionalInfo,
-    scriptStructure, hookType, tactic, openingLine, openingCard, scene, device, budget, personnel, originContent,
+    scriptStructure, hookType, tactic: chainTactic, openingLine, openingCard, scene, device, budget, personnel, originContent,
     autoSettings: autoSetup.settings, fromHandoff: incomingSetup !== null, creatorContext,
   });
 
@@ -450,9 +462,11 @@ export default function ScriptPage() {
   };
 
   // 脚本打法的 key：36 计优先（见 lib/script-route.routeKeyOf），页面上只显示这一个，两派不会同时亮
-  const routeKey = routeKeyOf(tactic, scriptStructure);
+  const routeKey = routeKeyOf(chainTactic, scriptStructure);
   const fourNow = fourScriptOfStructure(scriptStructure);
-  const routeHint = routeKey.startsWith("tactic:")
+  const routeHint = fourOnlyChain
+    ? fourNow ? `已选：四大脚本·${fourNow.name}（这条创作链只用四大脚本）` : "这条创作链只用四大脚本，AI 在四大脚本里挑一个结构"
+    : routeKey.startsWith("tactic:")
     ? `已选：36 计·${tactic}（不带四大脚本结构）`
     : fourNow
       ? `已选：四大脚本·${fourNow.name}（不带 36 计）`
@@ -539,7 +553,7 @@ export default function ScriptPage() {
         hookType,
         boomElements,
         directorThoughts,
-        tactic,
+        tactic: chainTactic,
         openingLine,
         openingCard,
         productInfo,
@@ -609,7 +623,7 @@ export default function ScriptPage() {
         setTimeout(async () => {
           try {            const inputData = {
               profileId: selectedProfileId || null,
-              topic, scriptType: autoScriptType ? undefined : scriptType, platform,
+              topic, topicInstanceId, topicHistoryId, topicQuality, topicInstanceIds: incomingSetup?.topicInstanceIds, scriptType: autoScriptType ? undefined : scriptType, platform,
               creationSettings: currentSettings,
               additionalInfo,
               originContent,
@@ -621,7 +635,7 @@ export default function ScriptPage() {
               // 复盘要按打法数样本：知识库的测试规则是「每种打法至少测 3-5 条」，
               // 不记这一条，那条规则就永远只是纸上的
               // 让 AI 挑的，记它实际挑中的那一计（策略卡里写着），不记"AI 挑"这个占位
-              tactic: (tactic === AUTO_TACTIC ? tacticInText(fullResult) : tactic) || undefined,
+              tactic: fourOnlyChain ? undefined : (tactic === AUTO_TACTIC ? tacticInText(fullResult) : tactic) || undefined,
             };
             // 归到作品下。从选题带过来时已有作品，直接进本页的则在这里建——
             // 等生成完再建，才不会攒下一堆用户其实没写出东西的空作品。
@@ -815,6 +829,10 @@ export default function ScriptPage() {
                       type="button"
                       onClick={() => {
                         setTopic(t);
+                        const selectedQuality = incomingSetup?.topicQualities?.[t] ?? (incomingSetup?.topicQuality?.title === t ? incomingSetup.topicQuality : undefined);
+                        setTopicQuality(selectedQuality);
+                        setTopicInstanceId(incomingSetup?.topicInstanceIds?.[t] ?? incomingSetup?.topicInstanceId);
+                        setTopicHistoryId(incomingSetup?.topicHistoryId);
                         if (handoffTopicRoutes[t]) pickRoute(handoffTopicRoutes[t]);
                       }}
                       className="glass-panel glass-interactive w-full rounded-lg px-3 py-2 text-left text-[12px] leading-relaxed text-foreground"
@@ -1091,15 +1109,15 @@ export default function ScriptPage() {
               选题标了哪一派就用哪一派，都没标就让 AI 挑一派。两派放在同一个版式里。
             */}
             <Field
-              label="脚本打法（两派只选一派）"
+              label={fourOnlyChain ? "脚本结构（只用四大脚本）" : "脚本打法（两派只选一派）"}
               optional
               stacked
               hint={routeHint}
             >
-              <ScriptRoutePicker value={routeKey} onChange={(v) => pickRoute(String(v))} allowAi />
+              <ScriptRoutePicker value={routeKey} onChange={(v) => pickRoute(String(v))} allowAi fourOnly={fourOnlyChain} />
             </Field>
 
-            <Field
+            {!fourOnlyChain && <Field
               label="36 计（起号打法）"
               optional
               stacked
@@ -1145,7 +1163,7 @@ export default function ScriptPage() {
                   );
                 })}
               </div>
-            </Field>
+            </Field>}
 
             <Field
               label="爆款元素"
@@ -1372,7 +1390,13 @@ export default function ScriptPage() {
         />
       ) : (
         <ResultPanel
-          flowContext={scriptFlow}
+          flowContext={{ ...scriptFlow, topicInstanceId, topicQuality }}
+          feedbackHistoryId={topicHistoryId || activeHistoryId || undefined}
+          topicHistoryId={topicHistoryId || incomingSetup?.topicHistoryId}
+          topicInstanceIds={incomingSetup?.topicInstanceIds}
+          topicQuality={topicQuality}
+          generationTaskId={generation.task?.id}
+          resultVersion={generation.task?.latest?.version}
           result={result}
           isGenerating={isGenerating}
           finishing={finishing && polishStatus ? `初稿已出，${polishStatus}…做完会自动更新` : finishing}
@@ -1468,13 +1492,20 @@ export default function ScriptPage() {
            * 又成了一条"一次性"的零散记录。
            */
           const input = item.input_data && typeof item.input_data === "object" ? item.input_data : {};
+          setTopicInstanceId(typeof input.topicInstanceId === 'string' ? input.topicInstanceId : undefined);
+          setTopicHistoryId(typeof input.topicHistoryId === 'string' ? input.topicHistoryId : undefined);
+          setTopicQuality(input.topicQuality && typeof input.topicQuality === 'object' ? input.topicQuality : undefined);
           setWorkId(item.work_id ?? null);
           setWorkTitle(typeof input.topic === "string" ? input.topic : "");
           if (typeof input.topic === "string" && input.topic) setTopic(input.topic);
         }}
         onContinue={(item) => openContinuousDialog(item.result)}
         onDelete={(id) => {
-          if (id === activeHistoryId) setActiveHistoryId(null);
+          if (id === activeHistoryId) {
+            setActiveHistoryId(null);
+            setTopicInstanceId(undefined);
+            setTopicHistoryId(undefined);
+          }
           deleteHistory(id);
         }}
       />

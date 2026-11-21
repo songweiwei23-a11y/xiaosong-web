@@ -200,7 +200,10 @@ export default function RemixPage() {
     if (h?.remixSource?.text) {
       incomingHandoff.current = true;
       // 拆解出的二创结构：默认 1:1 复刻、先出 1 个，要裂变再自己调数量
-      if (h.remixSource.text.includes("【二创结构")) { setFissionMode("copy"); setCount(1); }
+      if (h.remixSource.text.includes("【二创结构")) {
+        setFissionMode(h.remixSource.text.includes("原片依据与可借逻辑：") ? "vary" : "copy");
+        setCount(1);
+      }
       if (h.from === BREAKDOWN_TASK_TYPE) {
         setHanded(h.remixSource);
         setMode("breakdown");

@@ -74,9 +74,10 @@ describe('选题库的旧选题：用那一批自己的设置', () => {
     const page = readCode('app/dashboard/topic/page.tsx');
     expect(page).toMatch(/const sendTopic = async \(title: string, stage: TopicStage, body\?: string, batchId\?: string\)/);
     expect(page).toMatch(/const batch = batchId \? history\.find\(\(b\) => b\.id === batchId\) : undefined/);
-    expect(page).toMatch(/settings: mergeCreationSettings\(ownSettings,/);
+    expect(page).toMatch(/const topicSettings = mergeCreationSettings\(\s*ownSettings,/);
     expect(page).toMatch(/originContent: ownOrigin/);
-    expect(page).toMatch(/tactic: \(batch \? ownSettings\.tactic : tactic\)/);
+    expect(page).toMatch(/const routeKey = topicRouteOf\(body \?\? selectedSection\?\.body \?\? ''\)/);
+    expect(page).toMatch(/tactic: route \? \(route\.tactic === AUTO_TACTIC \? undefined : route\.tactic\) : undefined/);
     expect(page).not.toMatch(/sendTopic[\s\S]{0,600}settingsForResult\(result, history, currentSettings\), \{ topic: title/);
   });
 });

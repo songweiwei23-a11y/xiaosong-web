@@ -6,6 +6,7 @@ import { polishReality } from '@/lib/reality-check';
 import { cnToInt } from '@/lib/noise-check';
 import { DIRECTION_TOPIC_DIVERSITY } from '@/lib/topic-design';
 import { interviewLed, type DirectionTopicContext } from '@/lib/direction-topic-plan';
+import { assessTopicBatch, assessTopicQuality, readTopicQualityMetadata, type TopicQualityAssessment } from '@/lib/topic-quality';
 import { VIRAL_ELEMENTS } from '@/lib/viral-elements';
 
 export const TOPIC_BATCH_MAX = 30;
@@ -36,16 +37,20 @@ export async function prepareTopicDraft(text: string, ask: (prompt: string) => P
   return (await polishReality(smooth.text, ask)).text;
 }
 
-export function filterDeliveredTopics(text: string, references: TopicSection[], requested?: number): { text: string; removed: number; count: number; requested: number } {
+export function filterDeliveredTopics(text: string, references: TopicSection[], requested?: number, quality?: { allowParallel: boolean }): { text: string; removed: number; count: number; requested: number } {
   const topics = splitTopicSections(text);
   const duplicate = exactDuplicates(topics, references);
+  const checks = quality ? assessTopicBatch(text, { ...quality, honorMetadata: false }) : [];
+  let parallelKept = false;
   const limit = typeof requested === 'number' && requested > 0 ? requested : topics.length;
   const edits = new Map<number, TopicSection | null>();
   let kept = 0;
   for (const [index, topic] of topics.entries()) {
-    if (duplicate.has(index) || kept >= limit) edits.set(index, null);
+    const check = checks[index];
+    if (duplicate.has(index) || check?.level === 'blocked' || (parallelKept && check?.contract.parallel) || kept >= limit) edits.set(index, null);
     else {
       edits.set(index, topic);
+      if (check?.contract.parallel) parallelKept = true;
       kept++;
     }
   }
@@ -345,11 +350,16 @@ async function compare(topics: TopicSection[], references: TopicSection[], direc
 type Refill = (input: { count: number; blocked: TopicSection[]; avoid: TopicSection[]; preferredElements?: string[] }) => Promise<string>;
 
 /** 方向题只用通过同样核对的新选题补齐，素材不足时保留已通过的条目。 */
-export async function finalizeTopicBatch(markdown: string, references: TopicSection[], requested: number | undefined, refill: Refill, { directionSeed = false, topicContext }: { directionSeed?: boolean; topicContext?: DirectionTopicContext | null } = {}) {
+export async function finalizeTopicBatch(markdown: string, references: TopicSection[], requested: number | undefined, refill: Refill, { directionSeed = false, topicContext, strictQuality = false }: { directionSeed?: boolean; topicContext?: DirectionTopicContext | null; strictQuality?: boolean } = {}) {
   const parsed = splitTopicSections(markdown);
   const topics = parsed.slice(0, TOPIC_BATCH_MAX);
   const wanted = Math.min(requested ?? topics.length, TOPIC_BATCH_MAX);
   const first = await compare(topics, references, directionSeed, topicContext);
+  const allowParallel = Boolean(topicContext?.allowParallelComparison);
+  const initialQuality = strictQuality ? assessTopicBatch(markdown, { allowParallel, honorMetadata: false }) : [];
+  for (const [index, assessment] of initialQuality.entries()) {
+    if (assessment.level === 'blocked') first.blocked.add(index);
+  }
   // 审核暂不可用时仍剔除已判定的问题，保留其它草稿并标注未完成核对。
   const elementUsage = new Map<string, number>();
   const targetTypes = Math.max(1, Math.min(3, topicContext?.elements.length ?? 1, wanted));
@@ -401,9 +411,14 @@ export async function finalizeTopicBatch(markdown: string, references: TopicSect
   const replacements: TopicSection[] = [];
   let checked = first.checked;
   let parallelUsed = Boolean(topicContext?.allowParallelComparison && keep.some(topic => hasParallelPlacePattern(topic)));
-  for (let pass = 0; pass < (topicContext ? 2 : 1); pass++) {
+  const qualityBlockedCount = initialQuality.filter(({ level }) => level === 'blocked').length;
+  // 即使未启用严格质量审核，确定性发现的撞题也必须补写；否则只会静默少交付。
+  const refillPasses = topicContext ? 2 : first.blocked.size ? 1 : strictQuality && checked ? 1 : 0;
+  for (let pass = 0; pass < refillPasses; pass++) {
     const need = wanted - keep.length - replacements.length;
-    if (need <= 0 || (topicContext && !checked)) break;
+    if (need <= 0) break;
+    if (topicContext && !checked) break;
+    if (!topicContext && !checked && !first.blocked.size) break;
     const refillCount = directionSeed ? Math.min(need + (topicContext ? 2 : 1), TOPIC_BATCH_MAX) : need;
     const preferredElements = topicContext?.elements.filter((element) => (elementUsage.get(element) ?? 0) < elementLimit)
       .sort((a, b) => (elementUsage.get(a) ?? 0) - (elementUsage.get(b) ?? 0));
@@ -411,11 +426,16 @@ export async function finalizeTopicBatch(markdown: string, references: TopicSect
     const draft = await refill({ count: refillCount, blocked: rejected, avoid, ...(preferredElements ? { preferredElements } : {}) }).catch(() => '');
     const candidates = splitTopicSections(draft).slice(0, refillCount).filter((topic) => topic.body.trim());
     const review = await compare(candidates, avoid, directionSeed, topicContext);
-    if (review.checked) {
+    const replacementQuality = strictQuality ? assessTopicBatch(draft, { allowParallel, honorMetadata: false }) : [];
+    if (review.checked || (!topicContext && strictQuality)) {
       for (const [index, topic] of candidates.entries()) {
         if (replacements.length + keep.length === wanted) break;
         const parallel = directionSeed && hasParallelPlacePattern(topic);
-        if (review.blocked.has(index) || (parallel && parallelUsed) || !keepsElement(topic, elementUsage.size >= targetTypes)) { rejected.push(topic); continue; }
+        const deterministicBlocked = replacementQuality[index]?.level === 'blocked';
+        if (deterministicBlocked || (review.checked && review.blocked.has(index)) || (parallel && parallelUsed) || !keepsElement(topic, elementUsage.size >= targetTypes)) {
+          rejected.push(topic);
+          continue;
+        }
         replacements.push(topic);
         if (parallel) parallelUsed = true;
       }

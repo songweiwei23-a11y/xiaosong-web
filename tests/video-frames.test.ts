@@ -17,6 +17,8 @@ import {
   frameDiff,
   fmtTime,
   MAX_FRAMES,
+  analysisSpan,
+  BENCHMARK_VIDEO_LIMITS,
 } from '@/lib/video-frames';
 import { readCode } from './helpers/source';
 
@@ -74,6 +76,34 @@ describe('切镜头', () => {
 });
 
 describe('挑帧', () => {
+  it('拆解爆款覆盖整十分钟，超出才截取；对标账号走自己的三分钟上限', () => {
+    expect(analysisSpan(599.9)).toEqual({ until: 599.9, truncated: false });
+    expect(analysisSpan(600)).toEqual({ until: 600, truncated: false });
+    expect(analysisSpan(600.1)).toEqual({ until: 600, truncated: true });
+    expect(analysisSpan(600, BENCHMARK_VIDEO_LIMITS.seconds)).toEqual({ until: 180, truncated: true });
+  });
+
+  it('十分钟一镜到底和密集快剪都采到每一分钟及片尾，拼图不超预算', () => {
+    const max = sheetLayout(1280, 720).maxFrames;
+    const cuts = Array.from({ length: 599 }, (_, i) => i + 1);
+    for (const shots of [shotsFromCuts([], 600), shotsFromCuts(cuts, 600)]) {
+      const frames = pickFrames(shots, 600, max);
+      expect(frames.length).toBeLessThanOrEqual(max);
+      expect(new Set(frames.map((f) => Math.floor(f.time / 60))).size).toBe(10);
+      expect(frames[frames.length - 1]).toMatchObject({ time: 599.9, shot: shots.length });
+      const audio = audioSegments(shots, 600);
+      expect(audio[0].start).toBe(0);
+      expect(audio[audio.length - 1].end).toBe(600);
+      expect(audio.every((s, i) => !i || s.start === audio[i - 1].end)).toBe(true);
+    }
+  });
+
+  it('十分钟内有相邻短镜头，拼图有空间就逐个留证', () => {
+    const shots = shotsFromCuts([10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 450, 590], 600);
+    const frames = pickFrames(shots, 600, sheetLayout(1280, 720).maxFrames);
+    expect(new Set(frames.map((f) => f.shot))).toEqual(new Set(shots.map((s) => s.no)));
+  });
+
   it('开头 3 秒每 0.5 秒一张（前 3 秒决定划不划走），之后每个镜头取中间一张', () => {
     const shots = shotsFromCuts([2, 6, 10], 15);
     const frames = pickFrames(shots, 15);

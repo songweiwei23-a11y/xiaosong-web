@@ -1,5 +1,6 @@
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { SUPPORT_WECHAT } from "@/lib/config/contact";
+import { BREAKDOWN_VIDEO_LIMITS } from "@/lib/video-frames";
 
 /*
  * 使用说明（2026-10-17，第二版）：写「用户怎么操作」——点哪里、填什么、出来什么、下一步去哪个板块。
@@ -286,9 +287,9 @@ const GUIDE: { group: string; intro?: string; boards: Board[] }[] = [
         href: "/dashboard/breakdown",
         what: "传一条爆款视频，逐镜头拆出它为什么火、你能学走什么，并给 5 个变现方向。",
         steps: [
-          "上传视频：mp4 格式，100MB 以内。超过 3 分钟只拆前 3 分钟，开头最决定留不留人，所以前 3 分钟足够。",
+          `选择 MP4 视频，最大 ${BREAKDOWN_VIDEO_LIMITS.fileMB} MB。超过 ${BREAKDOWN_VIDEO_LIMITS.seconds / 60} 分钟时，只拆前 ${BREAKDOWN_VIDEO_LIMITS.seconds / 60} 分钟。`,
           "补充信息（选填，填了拆得更准）：行业、你想看什么（比如「开头怎么留人」）、点赞数据。点赞是粉丝的几倍才算真爆，填上会更准。",
-          "点开始拆解。一条 3 分钟的视频大约要 5 分钟。",
+          "点开始拆解。浏览器处理画面和口播时，请保持页面打开。",
           "拆的时候请别关页面或刷新。离开页面结果也会存进历史，回来在历史记录里找。",
           "拆完看报告：逐镜头的拆解、开头前 2 秒和前 5 秒、5 个变现方向（每个都带二创结构）。",
         ],
@@ -664,7 +665,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "拆解爆款时，视频上传失败或者太大？",
-    a: "只收 mp4，100MB 以内。超过 3 分钟只拆前 3 分钟。上传时别关页面。也可以切到文字模式，只贴文案来分析。",
+    a: `支持 MP4，最大 ${BREAKDOWN_VIDEO_LIMITS.fileMB} MB，单条最多分析 ${BREAKDOWN_VIDEO_LIMITS.seconds / 60} 分钟。也可以切到文字模式，只贴文案来分析。`,
   },
   {
     q: "提示网络错误（比如 Failed to fetch）？",

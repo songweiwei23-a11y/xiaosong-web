@@ -1,6 +1,7 @@
 import { extractOpening, parseTopicOptions, type HandoffPayload } from './handoff';
 import { splitRemixPlans } from './remix-plans';
 import { creationReference, continuationRules } from './creation-continuation';
+import { topicQualityFactBlock } from './topic-quality';
 import { cleanTitle, mergeCreationSettings, settingsFromText, creationSettingsBlock, isBatch, type CreationSettings } from './creation-settings';
 
 export const CREATION_DESTINATIONS = [
@@ -28,7 +29,7 @@ export const CREATION_DESTINATIONS = [
 ] as const;
 export type CreationTarget = typeof CREATION_DESTINATIONS[number]['id'];
 /** topicOptions：用户在结果里勾中的几条题目（lib/creation-items），到脚本页成为候选 */
-export interface CreationContext { from?: string; title?: string; topic?: string; workId?: string; originContent?: string; settings?: CreationSettings; topicOptions?: string[]; branch?: boolean; partial?: 'title' | 'growth';
+export interface CreationContext { from?: string; title?: string; topic?: string; workId?: string; originContent?: string; settings?: CreationSettings; topicOptions?: string[]; topicQuality?: HandoffPayload['topicQuality']; topicQualities?: HandoffPayload['topicQualities']; topicInstanceIds?: HandoffPayload['topicInstanceIds']; topicInstanceId?: string; topicHistoryId?: string; branch?: boolean; partial?: 'title' | 'growth';
   /** 结果里已经拆出了二创结构（拆解报告的模版）：下一步建议据此优先给脚本、选题 */
   structured?: boolean;
   /** 全部二创结构的纯文本（拆解的 5 个方向）：不显示在正文里，「继续创作」和收藏时整份带过去，其他板块才能 1:1 复刻 */
@@ -149,14 +150,37 @@ export function buildCreationHandoff(source: string, target: CreationTarget, bod
     draft = spokenField.test(draft) ? draft.replace(spokenField, (_m, prefix: string) => prefix + '“' + settings.openingLine + '”') : settings.openingLine + '\n' + draft.replace(/^[^\n。！？]*[。！？]\s*/, '');
     settings.workingScript = draft;
   }
-  const common: HandoffPayload = { from, target: `/dashboard/${target}`, sourceContent: body, sourceTitle: title, originContent: context.originContent || body, settings, intentUpdatedAt: new Date().toISOString() };
+  const common: HandoffPayload = {
+    from,
+    target: `/dashboard/${target}`,
+    sourceContent: body,
+    sourceTitle: title,
+    originContent: context.originContent || body,
+    settings,
+    intentUpdatedAt: new Date().toISOString(),
+    topicQuality: context.topicQuality,
+    topicQualities: context.topicQualities,
+    topicInstanceIds: context.topicInstanceIds,
+    topicInstanceId: context.topicInstanceId,
+    topicHistoryId: context.topicHistoryId,
+  };
   // 生成选题是一批待选方向；选中单条后再建立作品，避免覆盖当前作品。
   if (target !== 'topic') common.workId = context.workId;
   if (target === 'remix') return { ...common, remixSource: { title, text: body } };
   if (target === 'topic' || target === 'free-chat' || target === 'breakdown' || NOTE_TARGETS.has(target)) return common;
   const topic = cleanTitle(topicOptions[0] || settings.topic || context.topic || title) || title;
   settings.topic = topic;
-  if (target === 'script') return { ...common, topic, topicOptions, openingLine: settings.openingLine, openingCards: settings.openingCards, tactic: settings.tactic, note: `【来自${from}的参考内容】\n${creationReference(common)}${creationSettingsBlock(settings)}${continuationRules('script')}` };
+  if (target === 'script') {
+    const quality = topicQualityFactBlock(context.topicQuality);
+    const note = [
+      `【来自${from}的参考内容】`,
+      creationReference(common),
+      creationSettingsBlock(settings),
+      quality,
+      continuationRules('script'),
+    ].filter(Boolean).join('\n\n');
+    return { ...common, topic, topicOptions, openingLine: settings.openingLine, openingCards: settings.openingCards, tactic: settings.tactic, note };
+  }
   if (target === 'growth') return { ...common, topic, topicOptions, tab: 'opening', currentOpening: extractOpening(creationScript(source, body)) };
   return { ...common, topic, scriptContent: ['review', 'storyboard'].includes(target) ? draft : body };
 }

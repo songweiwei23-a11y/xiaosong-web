@@ -30,11 +30,13 @@ export function ScriptRoutePicker(props: {
   onChange: (v: string | string[]) => void;
   multi?: boolean;
   allowAi?: boolean;
+  /** 来自只用四大脚本的创作链：只列四大脚本，不显示 36 计 */
+  fourOnly?: boolean;
 }) {
-  const { value, onChange, multi = false, allowAi = false } = props;
+  const { value, onChange, multi = false, allowAi = false, fourOnly = false } = props;
   const [filter, setFilter] = useState<Filter>("all");
   const options = useMemo(() => routeOptions(), []);
-  const visible = options.filter((o) => filter === "all" || o.school === filter);
+  const visible = options.filter((o) => fourOnly ? o.school === "four" : filter === "all" || o.school === filter);
   const selected = multi ? (Array.isArray(value) ? value : []) : [];
   const single = multi ? "" : typeof value === "string" ? value : "";
   const isOn = (key: string) => (multi ? selected.includes(key) : single === key);
@@ -70,7 +72,7 @@ export function ScriptRoutePicker(props: {
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {!fourOnly && <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1.5 text-[11px] text-muted-foreground">
           <span className={`rounded px-1.5 py-0.5 ${BADGE.four}`}>{SCHOOL_LABEL.four}</span>
           <span className={`rounded px-1.5 py-0.5 ${BADGE.tactic}`}>{SCHOOL_LABEL.tactic}</span>
@@ -90,7 +92,7 @@ export function ScriptRoutePicker(props: {
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       <div className="max-h-[360px] overflow-y-auto pr-1">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -104,7 +106,7 @@ export function ScriptRoutePicker(props: {
               }`}
             >
               <Sparkles className="h-3.5 w-3.5 shrink-0" />
-              AI 在两派里挑一派（不指定；只挑一派，不叠加）
+              {fourOnly ? "AI 在四大脚本里挑一个结构" : "AI 在两派里挑一派（不指定；只挑一派，不叠加）"}
             </button>
           )}
           {visible.map(card)}

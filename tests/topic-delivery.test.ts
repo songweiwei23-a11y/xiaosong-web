@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readAssistantConfig } from '@/lib/assistant/config';
 import { callAssistantLlm } from '@/lib/assistant/llm';
 import { finalizeTopicBatch, parseTopicOverlap, primaryTopicElement, topicCountInRequest } from '@/lib/topic-delivery';
+import { assessTopicBatch, readTopicQualityMetadata } from '@/lib/topic-quality';
 import { splitTopicSections, type TopicSection } from '@/lib/topic-library';
 import { anchorDirectionDraft, directionAnglesPrompt, directionTopicContext, planDirectionTopics, selectTopicAngles } from '@/lib/direction-topic-plan';
 
@@ -22,6 +23,55 @@ describe('选题交付前查重', () => {
   const rewrite = topic('柜门关不严的原因', '拍原来松动的那副铰链调整前后如何开合');
   const fresh = topic('抽屉满载拉起来顺不顺', '拍同一个抽屉分别空载和放入实物时的拉动');
   const replacement = topic('层板高度调整演示', '拍移动层板前后分别能不能放入高瓶');
+
+  it('普通选题确定性 blocked 局部补写，合格项继续交付', async () => {
+    const valid = topic('预算怎么点够', [
+      '**爆款元素**：成本｜镜头记录同样预算能买到什么。',
+      '**核心问题与观众价值**：第一次来的人怎样在预算内点够。',
+      '**取材与内容推进**：拍菜单、实物和实际点单顺序。',
+      '**事实边界**：价格以当天菜单为准，未知套餐现场确认。',
+      '**脚本结构**：从预算写在纸上开始，对照菜单逐项选择。',
+    ].join('\n'));
+    const blocked = topic('一个人一天需要吃什么', '**爆款元素**：成本｜谈健康饮食');
+    vi.mocked(callAssistantLlm).mockResolvedValue(decision('{"duplicates":[]}'));
+    const refill = vi.fn(async () => batch(topic('预算内怎么搭配', [
+      '**爆款元素**：成本｜实拍预算内的实际点单。',
+      '**核心问题与观众价值**：给定预算怎样选到合适的一餐。',
+      '**取材与内容推进**：按当天菜单和真实出品顺序取材。',
+      '**事实边界**：套餐是否存在以当天菜单为准。',
+      '**脚本结构**：先写预算，再逐项记录选择和出品。',
+    ].join('\n'))));
+    const result = await finalizeTopicBatch(batch(valid, blocked), [], 2, refill, { strictQuality: true });
+    expect(refill).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ count: 2, removed: 1, replaced: 1 });
+    expect(splitTopicSections(result.text).map(({ title }) => title)).toEqual(['预算怎么点够', '预算内怎么搭配']);
+  });
+
+  it('普通选题审核不可用时保留合格题，并局部去掉确定性阻断项', async () => {
+    const valid = topic('菜单上今天有什么', [
+      '**爆款元素**：人群｜按当天菜单找得到什么。',
+      '**核心问题与观众价值**：第一次来有哪些实际选择。',
+      '**取材与内容推进**：现场拍当天菜单和出品。',
+      '**事实边界**：菜单以当日展示为准。',
+      '**脚本结构**：从菜单开始逐项展示实际选择。',
+    ].join('\n'));
+    const blocked = topic('证明全城最便宜', '**爆款元素**：成本｜宣称全城最低价');
+    const standalone = topic('最差吃法怎么避开', '**爆款元素**：最差｜宣称有毒所以别吃');
+    vi.mocked(callAssistantLlm).mockRejectedValue(new Error('review unavailable'));
+    const refill = vi.fn(async () => '');
+    const result = await finalizeTopicBatch(batch(valid, blocked, standalone), [], 3, refill, { strictQuality: true });
+    expect(result).toMatchObject({ count: 1, checked: false, removed: 2, replaced: 0 });
+    expect(splitTopicSections(result.text)).toEqual([valid]);
+    expect(refill).toHaveBeenCalledOnce();
+  });
+
+  it('元数据里旧的等级不覆盖当前正文的确定性重检结果', () => {
+    const stale = topic('没有动作的选题', '<!-- kaiwu-topic-quality:{"candidateId":"keep-me","title":"旧标题","question":"问题","material":"证据","shoot":"动作","element":"cost","payoff":"落点","frame":"","factBoundary":"边界","qualityLevel":"accepted","qualityIssues":[]} -->\\n**爆款元素**：成本｜看点\\n**核心问题与观众价值**：具体观众问题\\n**取材与内容推进**：现场可取得素材');
+    const refreshed = assessTopicBatch(batch(stale), { honorMetadata: false })[0];
+    expect(refreshed.level).toBe('blocked');
+    expect(refreshed.contract.candidateId).toBe('keep-me');
+    expect(readTopicQualityMetadata(stale)?.candidateId).toBe('keep-me');
+  });
 
   it('追问中取实际要求的条数，兼容中文和全角数字', () => {
     expect(topicCountInRequest('再给我二十条')).toBe(20);

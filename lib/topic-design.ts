@@ -1,11 +1,11 @@
 import { routeAssignment, type CreativeRoute } from './creative-routes';
 
-/** Automatic continuation should not offer unrelated shooting formulas. */
-export function topicPreferredTactic(p: { source: string; direction?: string; explicit: boolean }): string | undefined {
-  if (p.explicit || !p.source.trim()) return undefined;
-  const material = [p.direction, p.source].filter(Boolean).join('\n');
-  if (/不(?:要)?(?:做)?(?:采访|街采|街访)/.test(material)) return undefined;
-  return /采访|访谈|街访|问.{0,8}(?:老板|店主|商家)|(?:老板|店主).{0,8}(?:真实感受|真实反应)/.test(material) ? '街头采访' : undefined;
+/**
+ * 采访、观察、实测是取材动作，不足以自动指定 36 计。
+ * 只有用户在本轮明确选择某一计，或方向卡本身锁定该计，才把它当作承载结构。
+ */
+export function topicPreferredTactic(_p: { source: string; direction?: string; explicit: boolean }): string | undefined {
+  return undefined;
 }
 
 /** 方向卡和具体原稿分别限定可用素材。 */
@@ -40,7 +40,7 @@ export function topicRoutePrompt(p: { route: CreativeRoute; count: number; sourc
   return [
     '【本批拍法按已选方向自动决定】',
     '用户从已有方向或稿件继续创作，页面默认「两种都出」不是用户要求改拍法。',
-    '优先保持原来的采访、观察、对比或过程拍法，在四大脚本与36计中选择真正服务它的结构；两套可以互补，但不为了各占一半而拆散同一核心行动。',
+    '保留素材与观察问题，每条选题只选一个脚本结构，并写清用哪项证据兑现看点。',
     p.count + '条可以使用同一最佳拍法，区别应落在核心问题、证据、人物关系或对比维度上；不能强凑剧情、跟拍或套路。用户手动指定拍法时遵从指定。',
   ].join('\n');
 }
@@ -69,7 +69,7 @@ export function topicDesignStandards(p: { source: string; direction?: string; us
   if (interview && (!p.directionSeed || /(?:必须|只做|全都|每条都|全部都).{0,8}(?:采访|访谈|街访)/.test(material))) lines.push(
     '\n【真实采访型选题的取材要求】',
     '每条给一组能实际问出口的主问题和2～3个追问，写明访问哪些对象、如何选择，不替受访者预写答案。',
-    '本轮核心行动是采访，每条都保留向受访者提问并采集真实回答的主体。四大脚本可辅助组织回答，不能改成主播讲知识、泛行业观点或用关门时间猜经营趋势。',
+    '若用户指定街头采访，每条沿用该计，按提问、追问、核对现场证据推进。',
     '不要止于「生意怎么样/什么感受」，也不要诱导悲惨或成功结论：追问具体发生了什么、与什么比较、为什么、能否给一个不涉及隐私的例子。',
     '不同店主可能变好、变差或没变化；说明如何保留不同回答、寻找原因，不能先宣布「老板都很惨」「分三种人」再找素材证明。',
     '拍摄征得同意，不安排偷拍、偷录或打断经营。无需靠全天跟拍兑现一个本可通过短访谈回答的问题。',

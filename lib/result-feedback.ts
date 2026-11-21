@@ -14,6 +14,13 @@ export interface FeedbackInput {
   profileId: string | null;
   /** 这条结果的节选（学习用）；没有时为 null */
   excerpt: string | null;
+  historyId: string | null;
+  topicInstanceId: string | null;
+  topicHistoryId: string | null;
+  workId: string | null;
+  generationTaskId: string | null;
+  resultVersion: number | null;
+  eventId: string | null;
 }
 
 export function parseFeedback(body: unknown): FeedbackInput | null {
@@ -28,7 +35,13 @@ export function parseFeedback(body: unknown): FeedbackInput | null {
     : null;
   const profileId = typeof b.profileId === 'string' && UUID_RE.test(b.profileId) ? b.profileId : null;
   const excerpt = typeof b.excerpt === 'string' && b.excerpt.trim() ? b.excerpt.trim().slice(0, FEEDBACK_EXCERPT_MAX) : null;
-  return { board, rating, reason: rating === -1 ? reason : null, profileId, excerpt };
+  const uuid = (value: unknown) => typeof value === 'string' && UUID_RE.test(value) ? value : null;
+  const resultVersion = Number.isSafeInteger(b.resultVersion) && Number(b.resultVersion) > 0 ? Number(b.resultVersion) : null;
+  return {
+    board, rating, reason: rating === -1 ? reason : null, profileId, excerpt,
+    historyId: uuid(b.historyId), topicInstanceId: uuid(b.topicInstanceId), topicHistoryId: uuid(b.topicHistoryId), workId: uuid(b.workId),
+    generationTaskId: uuid(b.generationTaskId), resultVersion, eventId: uuid(b.eventId),
+  };
 }
 
 export interface FeedbackRow {

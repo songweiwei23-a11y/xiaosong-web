@@ -9,7 +9,7 @@ import { buildDealReasonPrompt } from '@/lib/deal-reasons';
 import { buildContentPlanPrompt } from '@/lib/content-plan';
 import { carriedIntent, intentBlock } from '@/lib/creation-continuation';
 import { incomingNote } from '@/lib/creation-flow';
-import { creationSettingsBlock, mergeCreationSettings } from '@/lib/creation-settings';
+import { creationSettingsBlock, mergeCreationSettings, planningFourOnlyPolicy, isPlanningFourOnlyPolicy } from '@/lib/creation-settings';
 import type { HandoffPayload } from '@/lib/handoff';
 import { readDifyStream } from '@/lib/sse-stream';
 import { loadBoardContext } from './board-context';
@@ -153,6 +153,7 @@ export async function runStoryboardBoard(ctx: BoardContext, input: StoryboardInp
     visualStyleLabel: VISUAL_STYLES.find((v) => v.value === visualStyle)?.label ?? '',
     additionalInfo: [reference, input.extraNote ?? ''].filter(Boolean).join('\n'),
     contextBlock: buildContextBlock(creatorContext, 'storyboard'),
+    fourOnly: isPlanningFourOnlyPolicy(page?.settings?.routePolicy),
   });
   return callBoardStream(ctx, {
     taskType: '分镜脚本',
@@ -192,10 +193,13 @@ export async function runDirectionBoard(ctx: BoardContext, input: DirectionInput
         }
       : undefined,
   }) + (page ? `${page.bridgePrompt}${creationSettingsBlock(page.settings)}` : '');
+  // 和页面一样：新创作方向只用四大脚本，策略随设置带到后面的选题、脚本、分镜。
+  const routePolicy = planningFourOnlyPolicy('direction');
+  const settings = mergeCreationSettings({ ...page?.settings, tactic: undefined }, { routePolicy });
   return callBoardStream(ctx, {
     taskType: '创作方向',
-    inputs: { count },
-    creationSettings: page?.settings ?? {},
+    inputs: { count, routePolicy, creationSettings: settings },
+    creationSettings: settings,
     query,
     profileId: profile?.id ?? null,
   });
@@ -220,10 +224,11 @@ export async function runContentPlanBoard(ctx: BoardContext, input: ContentPlanI
     contextBlock: buildContextBlock(creatorContext, 'direction'),
     industry: input.industry?.trim() || undefined,
   });
+  const routePolicy = planningFourOnlyPolicy('content-plan');
   return callBoardStream(ctx, {
     taskType: '内容规划',
-    inputs: { count, contentMix: resolved.mix },
-    creationSettings: {},
+    inputs: { count, contentMix: resolved.mix, routePolicy, creationSettings: { routePolicy } },
+    creationSettings: { routePolicy },
     query,
     profileId: profile?.id ?? null,
   });

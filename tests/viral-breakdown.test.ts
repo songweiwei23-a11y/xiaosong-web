@@ -5,7 +5,7 @@
  *   - 模型看不清拼图里的字就猜，编出原片没有的情节
  *   - 把"荷尔蒙"自己重新定义成"情感浓度"
  *   - 把几个镜头合成一行，漏掉中间一段
- *   - 长视频只拆了前 3 分钟，却替后面编结论
+ *   - 长视频只拆了前面一段，却替后面编结论
  */
 import { describe, it, expect } from 'vitest';
 import { buildBreakdownPrompt, metaLines, shotStats, BREAKDOWN_TASK_TYPE } from '@/lib/viral-breakdown';
@@ -37,8 +37,8 @@ const base = {
 describe('提示词', () => {
   const p = buildBreakdownPrompt(base);
 
-  it('八层 + 逐镜头表，按顺序一节不少', () => {
-    const heads = ['一句话：这条为什么能火', '〇、值不值得学', '一、账号层', '二、选题层', '三、开篇拆解', '四、结构骨架和情绪曲线', '五、逐镜头拆解', '六、包装', '七、能学走什么'];
+  it('十二章原片分析按顺序交付，第十三章由服务端根据原片另行生成', () => {
+    const heads = ['01 一眼看懂这条片', '02 值不值得学', '03 账号、人设与观众关系', '04 选题和观看理由', '05 第一帧、前两秒和前五秒', '06 四大脚本与整片骨架', '07 全片时间线与观众心理变化', '08 情绪、台词和证据', '09 逐镜头画面与剪辑', '10 标题、封面和字幕包装', '11 结尾兑现与商业作用', '12 最值得拿走的创作逻辑'];
     let last = -1;
     for (const h of heads) {
       const i = p.indexOf(`### ${h}`);
@@ -88,11 +88,21 @@ describe('提示词', () => {
     expect(p).toContain('横屏（1280×720）');
   });
 
-  it('长视频只拆前 3 分钟：明说，不许替后面编', () => {
-    const t = buildBreakdownPrompt({ ...base, duration: 180, fullDuration: 593, truncated: true });
-    expect(t).toMatch(/整条 593 秒，\*\*这次只拆前 180 秒\*\*/);
+  it('超过十分钟时明确范围，不许替后面编', () => {
+    const t = buildBreakdownPrompt({ ...base, duration: 600, fullDuration: 720, truncated: true });
+    expect(t).toMatch(/整条 720 秒，\*\*这次只拆前 600 秒\*\*/);
     expect(t).toMatch(/不要替后面编/);
     expect(p).not.toMatch(/这次只拆前/);
+  });
+
+  it('十分钟快剪只细拆有图的代表镜头，片尾口播和镜头进入报告输入', () => {
+    const shots = shotsFromCuts(Array.from({ length: 599 }, (_, i) => i + 1), 600);
+    const prompt = buildBreakdownPrompt({ ...base, duration: 600, shots, frames: pickFrames(shots, 600),
+      transcript: [{ start: 590, end: 600, text: '这是最后一句' }] });
+    expect(prompt).toContain('代表镜头抽样');
+    expect(prompt).toContain('镜头600：09:59.0-10:00.0');
+    expect(prompt).toContain('[09:50.0-10:00.0] 这是最后一句');
+    expect(prompt).not.toContain('这次只拆前');
   });
 
   it('没识别出口播：用用户贴的文案；都没有就说明可能是纯画面', () => {
@@ -101,29 +111,11 @@ describe('提示词', () => {
     expect(buildBreakdownPrompt(silent)).toMatch(/纯画面 \+ 音乐/);
   });
 
-  it('有档案：5 个变现方向按档案写；没有档案：档案契合留空并提醒去选，但 5 个方向照样出', () => {
-    const withProfile = buildBreakdownPrompt({ ...base, profileSummary: '- 档案名称：阿强牛肉' });
-    expect(withProfile).toContain('## 当前账号档案');
-    expect(withProfile).toContain('- 档案名称：阿强牛肉');
-    expect(withProfile).toContain('"profile_fit"');
-    expect(withProfile).not.toContain('### 九');
-    expect(p).toMatch(/选好档案就能生成按你账号来的变现方向/);
-    expect(p).not.toMatch(/当前账号档案/);
-    expect(p).not.toContain('### 九');
-    // 没选档案也要有 5 个方向（只拆也照样出）
-    expect(p).toContain('### 变现方向（二创结构，5 个）');
-    expect(p).toContain('```json');
-    // 变现方向排在输出最前面：结构块被截断时，后面的分析丢了，结构还在
-    expect(p.indexOf('### 变现方向（二创结构，5 个）')).toBeLessThan(p.indexOf('### 一句话：这条为什么能火'));
-  });
-
-  it('模版是二创稿：逐段复刻原片结构、开篇、情绪曲线、镜头，并点名用到的拆解知识', () => {
-    expect(p).toContain('"segments"');
-    expect(p).toContain('"opening"');
-    expect(p).toContain('"emotion"');
-    expect(p).toContain('"shots"');
-    expect(p).toContain('"knowledge"');
-    expect(p).toContain('八大爆款元素、四大脚本、开篇 36 计、六大钩子、情绪曲线');
+  it('档案进入适配依据，五方向独立生成且保留文字拆解路径', () => {
+    expect(buildBreakdownPrompt({ ...base, profileSummary: '- 档案名称：阿强牛肉' })).toContain('## 当前账号档案\n- 档案名称：阿强牛肉');
+    expect(p).not.toContain('## 当前账号档案');
+    expect(p).toContain('第十三章五个新作品');
+    expect(p).not.toContain('```json');
   });
 
   it('「想重点看什么」要进入档案那一节的要求', () => {

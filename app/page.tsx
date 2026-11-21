@@ -8,6 +8,7 @@ import { SUBSCRIPTION_PLANS, quotaSummary, planSellingPoints } from "@/lib/confi
 import { PurchaseKindSwitch, type PurchaseKind } from "@/components/quota/PurchaseKindSwitch";
 import { CountPackHero, countPackOpen } from "@/components/quota/CountPackPanel";
 import { SUPPORT_WECHAT } from "@/lib/config/contact";
+import { BREAKDOWN_VIDEO_LIMITS } from "@/lib/video-frames";
 import { SHOWCASE_TACTICS, SHOWCASE_CARDS, SHOWCASE_STRUCTURES, FACTS } from "@/lib/showcase";
 import { VIRAL_ELEMENTS, SCRIPT_FAMILIES } from "@/lib/viral-elements";
 import { LandingNavCTA } from "@/components/landing/LandingNavCTA";
@@ -146,7 +147,7 @@ export default function HomePage() {
       icon: Clapperboard,
       title: "拆解爆款",
       desc: "传一条参考视频，结合画面与口播拆出开篇、结构和拍法",
-      benefits: ["前3分钟切镜头、截图", "口播自动识别", "拆解卡片与档案历史"],
+      benefits: [`最长${BREAKDOWN_VIDEO_LIMITS.seconds / 60}分钟切镜头、截图`, "口播自动识别", "拆解卡片与档案历史"],
       color: "purple",
     },
     {

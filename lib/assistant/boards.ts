@@ -193,7 +193,7 @@ export async function runTopicBoard(ctx: BoardContext, input: TopicInput): Promi
     keyword1: keywords[0] ?? '', personalRequirement: requirement, sourceReference,
     directionSeed: isTopicDirectionSource(incoming?.from, sourceReference),
     selectedPlatforms: platform ? [platform] : [], selectedTracks: tracks, selectedContentTypes: [], selectedStyles: styles,
-    selectedElements: elementIds, selectedDealReasons: [], topicRole: input.role, topicCount, tactic: '',
+    selectedElements: elementIds, selectedDealReasons: [], topicRole: input.role, topicCount, tactic: '', route: '两种都出' as CreativeRoute, routeExplicit: false,
     autoSettings: page?.settings ?? {}, creatorContext,
   });
   const built = buildTopicBoardQuery({
@@ -264,7 +264,7 @@ export async function runTopicBoard(ctx: BoardContext, input: TopicInput): Promi
   };
   const first = await generate();
   if (!first.ok) return { ok: false, text: '', error: first.error };
-  const text = batch ? first.text : await completeBatch(first.text, topicCount, async () => {
+  const text = await completeBatch(first.text, topicCount, async () => {
     const again = await generate();
     if (!again.ok) throw new Error(again.error);
     return again.text;
@@ -286,7 +286,7 @@ export async function runTopicBoard(ctx: BoardContext, input: TopicInput): Promi
     },
     result: text,
   });
-  const notice = batch ? topicBatchNotice(batch) : '';
+  const notice = batch && batch.count < batch.requested ? topicBatchNotice(batch) : '';
   return { ok: true, text: [boardClip(text), notice].filter(Boolean).join('\n\n'), full: text, historySaved };
 }
 

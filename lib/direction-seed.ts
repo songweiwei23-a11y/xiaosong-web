@@ -10,6 +10,7 @@
  */
 
 import { splitCreationItems } from './creation-items';
+import { directionRouteCards } from './script-route';
 
 /** 老方向会把拍法写进范围的同一行。保留范围和后续素材句。 */
 export function topicScopeText(text: string): string {
@@ -61,9 +62,9 @@ function directionCardSeed(text: string): string | null {
   const purpose = fieldOf(text, '核心目的') || fieldOf(text, '视频目的') || fieldOf(text, '对应目的');
   const scope = topicScopeText(fieldOf(text, '内容方向') || fieldOf(text, '核心思路') || fieldOf(text, '核心角度'));
   const count = fieldOf(text, '本月条数');
-  const contentType = fieldOf(text, '内容类型');
-  const scriptFamily = contentType.match(/教知识|晒过程|讲故事|聊观点/)?.[0];
-  // 出发点（2026-10-29）：方向定好的流量方向、爆款元素或成交理由，选题沿用，不再另配。原来种子不带，选题只能让代码重新分元素
+  const contentType = fieldOf(text, '内容类型') || fieldOf(text, '指定脚本结构');
+  const ground = fieldOf(text, '爆款地基');
+  const dealReason = fieldOf(text, '成交理由');
   const origin = listUnder(text, '出发点').join('；');
   // 所属系列（2026-10-29）：方向归到内容定位的哪个系列，选题沿用，不另起
   const series = fieldOf(text, '所属系列');
@@ -80,11 +81,27 @@ function directionCardSeed(text: string): string | null {
   const knowledge = knowledgeLabels.flatMap((label) => listUnder(text, label));
   const scenes = sceneLabels.flatMap((label) => listUnder(text, label));
 
+  const peopleGoodsPlace = fieldOf(text, '人货场切点');
+  const audienceMoment = fieldOf(text, '目标人群与时刻');
+  const writingObject = fieldOf(text, '写作对象');
+  const evidence = fieldOf(text, '证据/待取材');
+  const route = directionRouteCards(text)[0]?.route;
   const lines = [
     name && `方向：${name}`,
     series && `所属系列（参考，不限制）：${series}`,
     purpose && `核心目的（不能改）：${purpose}`,
-    scriptFamily && `表达参考：四大脚本·${scriptFamily}。逐题按素材选择看点与具体结构。`,
+    route?.school === 'four' && `四大脚本专用：是`,
+    contentType && `指定脚本结构（不能改）：${contentType}`,
+    peopleGoodsPlace && `人货场切点（不能改）：${peopleGoodsPlace}`,
+    audienceMoment && `目标人群与时刻（不能改）：${audienceMoment}`,
+    writingObject && `写作对象（不能改）：${writingObject}`,
+    evidence && `证据/待取材（不能改）：${evidence}`,
+    ground && `爆款地基（不能改）：${ground}`,
+    dealReason && `成交理由（变现型）：${dealReason}`,
+    ...['目标人群', '目标受众', '爆款元素', '成交理由'].flatMap(label => {
+      const value = fieldOf(text, label);
+      return value ? [label + '：' + value] : [];
+    }),
     count && `规划条数：${count}`,
     origin && `出发点：${origin}`,
     scope && `范围：${scope}`,
@@ -140,4 +157,4 @@ export function elementsOfSeed(seed: string, names: string[]): string[] {
 }
 
 /** 选题页用的标题：种子的说明文字，告诉选题层哪些是它自己定的 */
-export const DIRECTION_SEED_HEAD = '【方向种子】以下是选题的共同范围和创作目的。切口、素材、形式和开头由每条选题各自决定。';
+export const DIRECTION_SEED_HEAD = '【方向种子】保留所选方向的目的、受众与指定脚本结构。各条独立设计问题、取证、看点和开头。';

@@ -52,7 +52,7 @@ describe('自由对话将附件与联网状态传给页面', () => {
     const payload = JSON.parse(state.fetch.mock.calls[0][1].body);
     expect(payload.conversation_id).toBe('creative-window');
     expect(payload.query).toContain('第八条的校对后成稿');
-    expect(saveDifyConversationId).toHaveBeenCalledWith(userId, 'creative-window', null, '选题策划', 'creation');
+    expect(saveDifyConversationId).toHaveBeenCalledWith(userId, 'creative-window', null, '选题策划', 'creation', 'topic');
     expect(claimSharedWindow).not.toHaveBeenCalled();
   });
   it('创作窗口超出上下文时，只清掉请求使用的旧窗口', async () => {
@@ -64,7 +64,7 @@ describe('自由对话将附件与联网状态传给页面', () => {
       body: JSON.stringify({ taskType: '创作方向', query: '再来三个方向', profileId: userId }),
     }) as any);
     expect(await response.text()).toContain('已经为你换了一个新窗口');
-    expect(clearDifyConversationId).toHaveBeenCalledWith(userId, userId, 'full-creative-window', 'creation');
+    expect(clearDifyConversationId).toHaveBeenCalledWith(userId, userId, 'full-creative-window', 'creation', 'direction');
     expect(saveDifyConversationId).not.toHaveBeenCalled();
     expect(releaseCreation).toHaveBeenCalledTimes(1);
   });

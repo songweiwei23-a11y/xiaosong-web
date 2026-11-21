@@ -4,6 +4,7 @@ import { FEEDBACK_REASONS, parseFeedback, summarizeFeedback } from '@/lib/result
 const state = {
   insertError: null as { message: string } | null,
   inserted: [] as Record<string, unknown>[],
+  ownerTables: new Map<string, Record<string, unknown>>(),
 };
 
 vi.mock('@/lib/api-guard', () => ({
@@ -12,14 +13,22 @@ vi.mock('@/lib/api-guard', () => ({
 
 vi.mock('@/lib/admin-auth', () => ({
   getServiceSupabase: () => ({
-    from: (table: string) => ({
-      insert: async (row: Record<string, unknown>) => {
-        if (table !== 'result_feedback') throw new Error('unexpected table ' + table);
-        if (state.insertError) return { error: state.insertError };
-        state.inserted.push(row);
-        return { error: null };
-      },
-    }),
+    from: (table: string) => {
+      let query: Record<string, unknown> | null = null;
+      const builder: any = {
+        select: () => builder,
+        eq: (_column: string, value: string) => { if (_column === 'id') query = state.ownerTables.get(`${table}:${value}`) ?? null; return builder; },
+        in: () => builder,
+        maybeSingle: async () => ({ data: query, error: null }),
+        insert: async (row: Record<string, unknown>) => {
+          if (table !== 'result_feedback') throw new Error('unexpected table ' + table);
+          if (state.insertError) return { error: state.insertError };
+          state.inserted.push(row);
+          return { error: null };
+        },
+      };
+      return builder;
+    },
   }),
 }));
 
@@ -35,6 +44,7 @@ const post = (body: unknown) =>
 beforeEach(() => {
   state.insertError = null;
   state.inserted = [];
+  state.ownerTables.clear();
 });
 
 describe('结果反馈：输入校验', () => {
@@ -85,6 +95,40 @@ describe('结果反馈接口', () => {
     expect(res.status).toBe(200);
     // 没有档案、没有节选时，二期的三列是空的，原来的字段不变
     expect(state.inserted).toEqual([{ user_id: 'user-1', board: 'topic', rating: -1, reason: '不对口', profile_id: null, excerpt: null, control: null }]);
+  });
+
+  it('单题反馈携带稳定候选与作品关联，拒绝无效关联格式', async () => {
+    const historyId = '11111111-1111-4111-8111-111111111111';
+    const topicInstanceId = '22222222-2222-4222-8222-222222222222';
+    const workId = '33333333-3333-4333-8333-333333333333';
+    const generationTaskId = '44444444-4444-4444-8444-444444444444';
+    state.ownerTables.set(`script_history:${historyId}`, { id: historyId });
+    state.ownerTables.set(`topic_instances:${topicInstanceId}`, { id: topicInstanceId, history_id: historyId });
+    state.ownerTables.set(`works:${workId}`, { id: workId });
+    state.ownerTables.set(`generation_tasks:${generationTaskId}`, { id: generationTaskId });
+    const res = await post({
+      board: 'topic', rating: -1, reason: '有编造或事实不对', historyId, topicInstanceId,
+      workId, generationTaskId, resultVersion: 2,
+      eventId: '55555555-5555-4555-8555-555555555555',
+    });
+    expect(res.status).toBe(200);
+    expect(state.inserted[0]).toMatchObject({ history_id: historyId, topic_instance_id: topicInstanceId, result_version: 2 });
+    expect(parseFeedback({ board: 'topic', rating: 1, topicInstanceId: 'bad-id' })?.topicInstanceId).toBeNull();
+  });
+
+  it('伪造的 history、topic、work 或 task ID 不写入关联外键', async () => {
+    const res = await post({
+      board: 'topic', rating: 1,
+      historyId: '11111111-1111-4111-8111-111111111111',
+      topicInstanceId: '22222222-2222-4222-8222-222222222222',
+      workId: '33333333-3333-4333-8333-333333333333',
+      generationTaskId: '44444444-4444-4444-8444-444444444444',
+    });
+    expect(res.status).toBe(200);
+    expect(state.inserted[0]).not.toHaveProperty('history_id');
+    expect(state.inserted[0]).not.toHaveProperty('topic_instance_id');
+    expect(state.inserted[0]).not.toHaveProperty('work_id');
+    expect(state.inserted[0]).not.toHaveProperty('generation_task_id');
   });
 
   it('表还没建（迁移没跑）：返回 503 并说明未启用，不假装保存成功', async () => {

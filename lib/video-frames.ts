@@ -7,11 +7,11 @@
  *
  * 【为什么拼成拼图】模型每条消息最多收 6 张图（Dify 应用设置），
  * 一个镜头一张图不够发。拼成带时间码的拼图，一张 12 格，6 张能装 72 个画面，
- * 3 分钟以内的视频够用。时间码直接印在格子上，模型看图就知道是第几秒。
+ * 时间码直接印在格子上，模型看图就知道是第几秒。
  */
 
-export const MAX_DURATION_SEC = 180;
-export const MAX_FILE_MB = 100;
+export const BREAKDOWN_VIDEO_LIMITS = { seconds: 600, fileMB: 512 };
+export const BENCHMARK_VIDEO_LIMITS = { seconds: 180, fileMB: 100 };
 /** 拼图：每张几行、最多几张 */
 export const SHEET_ROWS = 3;
 export const MAX_SHEETS = 6;
@@ -98,7 +98,7 @@ export interface KeyFrame {
 }
 
 export interface VideoBreakdownInput {
-  /** 拆的这一段有多长（超过 3 分钟的只拆前 3 分钟） */
+  /** 拆的这一段有多长 */
   duration: number;
   /** 视频本身多长 */
   fullDuration: number;
@@ -186,6 +186,42 @@ export function pickFrames(shots: Shot[], duration: number, max = MAX_FRAMES): K
 
   let rest = shots.filter((s) => (s.start + s.end) / 2 >= opening);
   const budget = Math.max(0, max - frames.length);
+  if (duration > 180 && budget > 0) {
+    const seen = new Set(frames.map((f) => f.shot));
+    const tail = duration - 0.1;
+    const times = shots.filter((s) => !seen.has(s.no) && s.no !== shotAt(tail))
+      .map((s) => (s.start + s.end) / 2);
+    times.push(tail);
+    if (times.length <= budget) {
+      // 先保住每个镜头，再用空位补长镜头中段，避免同一时间窗内的短镜头互相挤掉。
+      const anchors = [...frames.map((f) => f.time), ...times].sort((a, b) => a - b);
+      while (anchors.length < max) {
+        let widest = 1;
+        for (let i = 2; i < anchors.length; i++) {
+          if (anchors[i] - anchors[i - 1] > anchors[widest] - anchors[widest - 1]) widest = i;
+        }
+        if (anchors[widest] - anchors[widest - 1] <= 20) break;
+        const time = (anchors[widest] + anchors[widest - 1]) / 2;
+        anchors.splice(widest, 0, time);
+        times.push(time);
+      }
+      for (const time of times) frames.push({ time: +time.toFixed(2), shot: shotAt(time), opening: false });
+      return frames.sort((a, b) => a.time - b.time);
+    }
+    // 长片按时间分配拼图格子，片尾的快剪和一镜到底的后半段都要能看到。
+    const slots = Math.min(budget, Math.max(rest.length, Math.ceil((duration - opening) / 15)));
+    const width = (duration - opening) / slots;
+    const midpoints = rest.map((s) => (s.start + s.end) / 2);
+    for (let i = 0; i < slots; i++) {
+      const start = opening + i * width;
+      const center = start + width / 2;
+      const candidates = midpoints.filter((time) => time >= start && time < start + width);
+      const time = i === slots - 1 ? duration - 0.1
+        : candidates.reduce((best, t) => Math.abs(t - center) < Math.abs(best - center) ? t : best, candidates[0] ?? center);
+      frames.push({ time: +time.toFixed(2), shot: shotAt(time), opening: false });
+    }
+    return frames;
+  }
   if (rest.length > budget) {
     const keep = new Set([...rest].sort((a, b) => b.end - b.start - (a.end - a.start)).slice(0, budget).map((s) => s.no));
     rest = rest.filter((s) => keep.has(s.no));
@@ -251,8 +287,8 @@ export function encodeWav(samples: Float32Array, sampleRate: number): Blob {
 // ---------------------------------------------------------------- 浏览器里跑的
 
 /** 打开视频文件，检查大小和时长 */
-export async function openVideo(file: File): Promise<HTMLVideoElement> {
-  if (file.size > MAX_FILE_MB * 1024 * 1024) throw new VideoInputError(`视频超过 ${MAX_FILE_MB}MB，请换一个小一点的`);
+export async function openVideo(file: File, maxFileMB = BREAKDOWN_VIDEO_LIMITS.fileMB): Promise<HTMLVideoElement> {
+  if (file.size > maxFileMB * 1024 * 1024) throw new VideoInputError(`视频超过 ${maxFileMB}MB，请压缩后再试`);
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
@@ -266,13 +302,8 @@ export async function openVideo(file: File): Promise<HTMLVideoElement> {
   return video;
 }
 
-/**
- * 拆哪一段：超过 3 分钟的只拆前 3 分钟。
- * 不整条拒掉——长视频的前 3 分钟正是决定留不留人的部分，拆这一段照样有用；
- * 再长，镜头多到拼图装不下，逐镜头表也没法看。
- */
-export function analysisSpan(duration: number): { until: number; truncated: boolean } {
-  return duration > MAX_DURATION_SEC + 1 ? { until: MAX_DURATION_SEC, truncated: true } : { until: duration, truncated: false };
+export function analysisSpan(duration: number, limit = BREAKDOWN_VIDEO_LIMITS.seconds): { until: number; truncated: boolean } {
+  return { until: Math.min(duration, limit), truncated: duration > limit };
 }
 
 function seek(video: HTMLVideoElement, t: number): Promise<void> {
@@ -417,12 +448,9 @@ export async function buildSheets(video: HTMLVideoElement, frames: KeyFrame[], s
  */
 export async function extractAudio(file: File, segs: { start: number; end: number }[]): Promise<{ start: number; end: number; wav: Blob }[]> {
   try {
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AC();
-    const decoded = await ctx.decodeAudioData(await file.arrayBuffer());
-    await ctx.close();
     const rate = 16000;
-    // 只渲染要拆的那一段（长视频只拆前 3 分钟，后面的不必转）
+    // 解码直接用识别所需的采样率，减少长视频音轨的内存占用。
+    const decoded = await new OfflineAudioContext(1, 1, rate).decodeAudioData(await file.arrayBuffer());
     const until = Math.min(decoded.duration, segs.length ? segs[segs.length - 1].end : decoded.duration);
     const off = new OfflineAudioContext(1, Math.ceil(until * rate), rate);
     const src = off.createBufferSource();
@@ -441,10 +469,10 @@ export async function extractAudio(file: File, segs: { start: number; end: numbe
 }
 
 /** 一条龙：打开 → 切镜头 → 挑帧 → 拼图 */
-export async function prepareVideo(file: File, onStage?: (stage: string, p?: number) => void): Promise<{ input: VideoBreakdownInput; video: HTMLVideoElement }> {
+export async function prepareVideo(file: File, onStage?: (stage: string, p?: number) => void, limits = BREAKDOWN_VIDEO_LIMITS): Promise<{ input: VideoBreakdownInput; video: HTMLVideoElement }> {
   onStage?.('打开视频');
-  const video = await openVideo(file);
-  const { until, truncated } = analysisSpan(video.duration);
+  const video = await openVideo(file, limits.fileMB);
+  const { until, truncated } = analysisSpan(video.duration, limits.seconds);
   onStage?.('找镜头切换', 0);
   const shots = await detectShots(video, until, (p) => onStage?.('找镜头切换', p));
   const frames = pickFrames(shots, until, sheetLayout(video.videoWidth, video.videoHeight).maxFrames);

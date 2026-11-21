@@ -21,11 +21,18 @@ export interface TopicBatchStatus {
   checked: boolean;
   removed: number;
   replaced: number;
+  /** 已满足问题、证据、动作与元素基本门槛的题数。 */
+  accepted?: number;
+  /** 可拍但需在现场补证/核实事实的题数。 */
+  needsConfirmation?: number;
+  /** 确定性阻断的候选数（仅统计本轮，不影响已交付题）。 */
+  blocked?: number;
 }
 
 export function topicBatchNotice(batch: TopicBatchStatus): string {
   const notes: string[] = [];
   if (batch.count < batch.requested) notes.push(`本次交付 ${batch.count}/${batch.requested} 条。其余选题撞题或补写未通过核对。`);
+  if (batch.needsConfirmation) notes.push(`${batch.needsConfirmation} 条可拍方案需在现场补充证据或核实事实。`);
   if (!batch.checked) notes.push('本次完成了字面查重，内容查重暂不可用。');
   return notes.join(' ');
 }

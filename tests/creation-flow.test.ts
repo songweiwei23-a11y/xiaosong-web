@@ -89,6 +89,20 @@ describe('二创各方案继续创作', () => {
     expect(originForResult('没有来源的旧稿', history, '正在编辑C')).toBe('');
     expect(originForResult('刚生成C', history, '原始方案C')).toBe('原始方案C');
   });
+  it('选题质量事实随脚本交接，未知事实不会被脚本提示词丢掉', () => {
+    const quality = {
+      candidateId: 'topic-c-01', title: '菜单怎么点', question: '预算内怎样点够', material: '菜单与实际点单',
+      shoot: '写下预算后逐项对照菜单', payoff: '看清同样预算拿到什么', element: 'cost', frame: '过程记录',
+      factBoundary: '价格以当天菜单为准，未知结果现场确认', evidenceKey: '当天菜单', actionKey: '逐项对照菜单',
+    };
+    const payload = buildCreationHandoff('topic', 'script', '## 选题1：菜单怎么点\n正文', { topic: '菜单怎么点', topicQuality: quality });
+    expect(payload.topicQuality).toEqual(quality);
+    expect(payload.topicInstanceId).toBeUndefined();
+    expect(payload.note).toContain('【选题质量事实】');
+    expect(payload.note).toContain('价格以当天菜单为准');
+    expect(payload.note).toContain('逐项对照菜单');
+  });
+
   it('各板块按具体任务承接原文，待核实占位不能变成真实数字', () => {
     for (const task of ['review', 'storyboard', 'topic', 'script', 'title', 'growth', 'free-chat'] as const) {
       expect(continuationRules(task)).toContain('X 个、XX 元');

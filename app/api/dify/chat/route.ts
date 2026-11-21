@@ -394,8 +394,12 @@ export async function POST(request: NextRequest) {
       async start(controller) {
         let heartbeat: ReturnType<typeof setInterval> | undefined;
         let draftSaved = false;
+        let answerText = '';
+        let conversationIdFromResponse = '';
+        let lastCheckpointAt = 0;
+        let checkpointPromise: Promise<void> = Promise.resolve();
+        let checkpointDraft = async (_force = false): Promise<void> => {};
         try {
-          let conversationIdFromResponse = ''
           let hasContent = false
           let receivedEnd = false
           let completionTerminal: CreationCompletion['terminal'] | undefined
@@ -417,7 +421,25 @@ export async function POST(request: NextRequest) {
             send(encoder.encode(': ping\n\n'));
             if (generationTask && ++beats % 5 === 0) void refreshGenerationHeartbeat(generationTask.id);
           }, 8_000);
-          let answerText = ''
+          checkpointDraft = (force = false) => {
+            if (!generationTask || !answerText.trim() || answerText.trim().length < (force ? 40 : 160)) return checkpointPromise;
+            const now = Date.now();
+            if (!force && now - lastCheckpointAt < 4_000) return checkpointPromise;
+            const snapshot = answerText;
+            lastCheckpointAt = now;
+            checkpointPromise = checkpointPromise.then(async () => {
+              const version = await saveGenerationVersion({
+                taskId: generationTask.id, kind: 'draft', stage: 'stream_checkpoint', result: snapshot,
+                metadata: { conversationId: conversationIdFromResponse || difyPayload.conversation_id, checkpoint: true },
+              });
+              if (version !== null) {
+                draftSaved = true;
+                await updateGenerationTask({ taskId: generationTask.id, status: 'generating', stage: 'generate' });
+                sendTask({ event: 'draft_saved', version, saved: true, stage: 'stream_checkpoint' });
+              }
+            }).catch(() => undefined);
+            return checkpointPromise;
+          };
           /*
            * 跨数据块的行缓冲。
            *
@@ -437,8 +459,13 @@ export async function POST(request: NextRequest) {
             if (done) {
               await webSession.finish();
               console.log('✅ 对话流结束，有内容:', hasContent)
-              if (!receivedEnd && !upstreamFailed) send(encoder.encode(`data: ${JSON.stringify({ event: 'error', message: '回答没有完整结束，请保留已生成的内容后重试' })}\n\n`))
+              if (generationTask && hasContent && answerText.trim() && (upstreamFailed || !receivedEnd)) {
+                await checkpointDraft(true);
+                await checkpointPromise;
+              }
               if (generationTask && hasContent && answerText.trim() && receivedEnd && !upstreamFailed) {
+                await checkpointDraft(true);
+                await checkpointPromise;
                 const version = await saveGenerationVersion({
                   taskId: generationTask.id, kind: 'draft', stage: 'draft_save', result: answerText,
                   metadata: { conversationId: conversationIdFromResponse || difyPayload.conversation_id },
@@ -448,10 +475,25 @@ export async function POST(request: NextRequest) {
                 sendTask({ event: 'draft_saved', version, saved: version !== null, stage: 'draft_save' });
               }
               if (hasContent && answerText.trim() && receivedEnd && !upstreamFailed && guard.userId) {
+                const visibleTopics = typeof initialContent === 'string'
+                  ? splitTopicSections(initialContent)
+                  : [];
                 const deliveredTopics = askingNewTopics
-                  ? filterDeliveredTopics(answerText, [...(previousTopic?.topics ?? []), ...priorTopics], topicRequestCount)
+                  ? filterDeliveredTopics(
+                      answerText,
+                      [...(previousTopic?.topics ?? []), ...priorTopics, ...visibleTopics],
+                      topicRequestCount,
+                    )
                   : null;
-                if (deliveredTopics) answerText = deliveredTopics.text;
+                if (deliveredTopics) {
+                  const draft = answerText;
+                  answerText = deliveredTopics.text;
+                  sendEvent({ event: 'topic_batch', ...deliveredTopics });
+                  if (answerText !== draft) {
+                    // 页面已经收到未过滤的流式草稿，最终交付必须整篇替换。
+                    sendEvent({ event: 'message_replace', answer: answerText, topic_draft: true });
+                  }
+                }
                 generationCompleted = true
                 // key 必须与 api-guard 的 featureMap 完全一致（驼峰 freeChat）。
                 // 此处曾传 'chat'，映射不到列名，扣减被静默跳过，用了不计次。
@@ -510,6 +552,9 @@ export async function POST(request: NextRequest) {
                 const message = draftSaved ? '对话后续处理未完成，已保存草稿，可稍后恢复' : '对话未完成，可重新提交';
                 await updateGenerationTask({ taskId: generationTask.id, status: draftSaved ? 'partial_saved' : 'recoverable_failed', stage: draftSaved ? 'post_processing' : 'generate', errorCode: 'CHAT_INCOMPLETE', errorMessage: message });
                 sendTask({ event: draftSaved ? 'partial_saved' : 'recoverable_failed', message });
+              }
+              if (!receivedEnd && !upstreamFailed) {
+                sendEvent({ event: 'error', message: '回答没有完整结束，已收到的文字可先保留，请重试。' });
               }
               if (!generationCompleted) await releaseCreation(reservation)
               if (!clientGone) { try { controller.close() } catch { clientGone = true } }
@@ -573,7 +618,13 @@ export async function POST(request: NextRequest) {
                 ) {
                   await clearAttemptedConversation()
                 }
-                if (askingNewTopics) sendEvent({ event: 'message_replace', answer: '', topic_draft: true });
+                // 新选题流同样逐段交给页面；上游报错时绝不能用空正文事件抹掉已显示的草稿。
+                // 旧逻辑会在已有 answerText 时覆盖页面结果，用户看到的是结果突然消失。
+                if (askingNewTopics && answerText.trim()) {
+                  await checkpointDraft(true);
+                  await checkpointPromise;
+                  sendEvent({ event: 'partial_saved', message: '新选题已保留为草稿，可稍后继续或重试。' });
+                }
                 send(
                   encoder.encode(`data: ${JSON.stringify({ event: 'error', message: friendlyDifyError(failure) })}\n\n`)
                 )
@@ -585,6 +636,7 @@ export async function POST(request: NextRequest) {
                 answerText = applyChatAnswer(answerText, data)
               }
 
+              if (data.event === 'message' || data.event === 'agent_message') void checkpointDraft();
               if (!['message_end', 'workflow_finished'].includes(data.event)) {
                 if (!askingNewTopics) send(encoder.encode(`data: ${jsonStr}\n\n`));
                 else if (typeof data.answer === 'string') sendEvent({ event: data.event, answer: data.answer, topic_draft: true });
@@ -592,6 +644,12 @@ export async function POST(request: NextRequest) {
             }
           }
         } catch (error) {
+          // reader.read()、网络中断等异常不会走 done 分支；已有可恢复正文时也必须
+          // 强制落一版草稿，避免页面显示过的 40–159 字短稿在刷新后丢失。
+          if (!generationCompleted && generationTask && answerText.trim()) {
+            await checkpointDraft(true);
+            await checkpointPromise;
+          }
           if (!generationCompleted) await releaseCreation(reservation)
           if (!generationCompleted && generationTask) {
             await updateGenerationTask({

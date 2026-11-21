@@ -1,15 +1,13 @@
 import { askDify } from '@/lib/dify-task';
-import { planHookRepair, planRouteIssue } from '@/lib/script-route';
+import { canonicalFourScriptLabels, planHookRepair, planRouteIssue, planningCardIssues, planningCardRepair } from '@/lib/script-route';
+import { isPlanningFourOnlyPolicy } from '@/lib/creation-settings';
 import { DEFAULT_SCRIPT_SHARE, normalizeScriptShare } from '@/lib/tactic-mix';
 import { checkPlan, monthlyRepairPlan } from '@/lib/content-plan';
 import { CONTENT_ROLE_LIST } from '@/lib/content-roles';
 import type { ContentMix } from '@/lib/content-mix';
 import { reviewVerificationPrompt, combinedReviewUsage, reconcileReviewSpeechStats } from '@/lib/review-verification';
-import { saveDifyConversationId } from '@/lib/dify-conversation';
-import { generationLane } from '@/lib/generation-lane';
-import { loadPriorTopicSections } from '@/lib/topic-library-server';
-import { finalizeTopicBatch, prepareTopicDraft, topicRefillPrompt } from '@/lib/topic-delivery';
-import { DIRECTION_TOPIC_DELIVERY, anchorDirectionDraft, directionAnglesPrompt, planDirectionTopics } from '@/lib/direction-topic-plan';
+import { topicQualitySummary } from '@/lib/topic-quality';
+import { anchorDirectionDraft } from '@/lib/direction-topic-plan';
 import { loadDoneList } from '@/lib/work-insight-load';
 import { seasonMisstatements } from '@/lib/time-anchor';
 import { sanitizeOutput, stripInternalLeaks } from '@/lib/output-guard';
@@ -30,7 +28,7 @@ import { boundedResultIssues, boundedRepairPrompt, pendingInterview } from '@/li
 import type { CreationCompletion } from '@/lib/creation-quota';
 import type { CreationSettings } from '@/lib/creation-settings';
 import type { DirectionTopicContext, TopicAngle } from '@/lib/direction-topic-plan';
-import type { TopicSection } from '@/lib/topic-library';
+import { splitTopicSections, type TopicSection } from '@/lib/topic-library';
 
 export interface ProcessingInput {
   body: { taskType: string; reviewMaterial?: string; personalRequirements?: string; inputs?: Record<string, unknown>; historyInput?: Record<string, unknown> };
@@ -92,7 +90,7 @@ export async function processGeneration(
   // 阶段下标属于持久化检查点。保留位置，只跳过当前板块用不到的阶段及其数据库往返。
   const steps: Array<[string, () => Promise<void>, boolean?]> = [
     ['editorial_review', async () => {
-      if (outcome.kind === 'done' && topicPlan?.angles.length) {
+      if (outcome.kind === 'done' && topicPlan?.angles.length && !topicTask) {
         fullResponse = anchorDirectionDraft(fullResponse, topicPlan.angles);
       }
       if (outcome.kind === 'done' && sourceForReview && fullResponse.trim()) {
@@ -136,7 +134,7 @@ export async function processGeneration(
        *    页面上「这几处请核对」只提醒、不改；这里直接改掉编出来的说法。和「按资料修正」共用每人每天 20 次的额度。
        *    审稿优化的已知素材 = 查询 + 原稿：原稿里写过的说法不算编的。
        */
-      if (outcome.kind === 'done' && fullResponse.trim()) {
+      if (outcome.kind === 'done' && fullResponse.trim() && !topicTask) {
         const tidied = tidy(fullResponse);
         if (tidied.trim()) fullResponse = tidied;
       }
@@ -183,7 +181,7 @@ export async function processGeneration(
       }
     }, body.taskType === '脚本生成' && SCRIPT_POLISH_ENABLED],
     ['fact_check', async () => {
-      if (outcome.kind === 'done' && FACT_AUTO_FIX_TASKS.has(body.taskType) && fullResponse.trim()) {
+      if (outcome.kind === 'done' && !topicTask && FACT_AUTO_FIX_TASKS.has(body.taskType) && fullResponse.trim()) {
         const found = factIssues(fullResponse);
         // 限额只计一次：长文分段修正（lib/fact-fix-chunks），短稿整篇修正（原来的做法）
         const may = found.length > 0 && !autoFactFixLimited(userId);
@@ -212,9 +210,9 @@ export async function processGeneration(
           }
         }
       }
-    }, FACT_AUTO_FIX_TASKS.has(body.taskType)],
+    }, !topicTask && FACT_AUTO_FIX_TASKS.has(body.taskType)],
     ['detail_check', async () => {
-      if (outcome.kind === 'done' && DETAIL_CHECK_TASKS.has(body.taskType) && fullResponse.trim()) {
+      if (outcome.kind === 'done' && !topicTask && DETAIL_CHECK_TASKS.has(body.taskType) && fullResponse.trim()) {
         const detail = await traced('detail_check', () => askDify(buildDetailCheckPrompt(fullResponse, factKnown), userId, searchQuery, { signal: AbortSignal.timeout(180_000) }).catch(() => null));
         if (detail && detail.ok) usageMetadata = combinedReviewUsage(usageMetadata, detail.completion?.usage ?? {}, 'detail_check_steps');
         const found = detail && detail.ok ? parseDetailCheck(detail.text) : [];
@@ -231,9 +229,9 @@ export async function processGeneration(
           }
         }
       }
-    }, DETAIL_CHECK_TASKS.has(body.taskType)],
+    }, !topicTask && DETAIL_CHECK_TASKS.has(body.taskType)],
     ['speaker_check', async () => {
-      if (outcome.kind === 'done' && SPEAKER_CHECK_TASKS.has(body.taskType) && needsSpeakerCheck(fullResponse)) {
+      if (outcome.kind === 'done' && !topicTask && SPEAKER_CHECK_TASKS.has(body.taskType) && needsSpeakerCheck(fullResponse)) {
         const speaker = await traced('speaker_check', () => askDify(buildSpeakerCheckPrompt(fullResponse, factKnown), userId, searchQuery, { signal: AbortSignal.timeout(180_000) }).catch(() => null));
         if (speaker && speaker.ok) usageMetadata = combinedReviewUsage(usageMetadata, speaker.completion?.usage ?? {}, 'speaker_check_steps');
         const found = speaker && speaker.ok ? parseSpeakerCheck(speaker.text) : [];
@@ -251,16 +249,16 @@ export async function processGeneration(
         }
       }
       // 仍然没有出处的句子直接换成【待确认】占位（确定性，不再让模型改写；标准 E3 允许这种写法）
-      if (outcome.kind === 'done' && FACT_AUTO_FIX_TASKS.has(body.taskType) && fullResponse.trim()) {
+      if (outcome.kind === 'done' && !topicTask && FACT_AUTO_FIX_TASKS.has(body.taskType) && fullResponse.trim()) {
         const held = holdUnsupported(fullResponse, factIssues);
         if (held.held) {
           console.log('[evidence] 占位', body.taskType, '句数', held.held);
           fullResponse = held.text;
         }
       }
-    }, SPEAKER_CHECK_TASKS.has(body.taskType) || FACT_AUTO_FIX_TASKS.has(body.taskType)],
+    }, !topicTask && (SPEAKER_CHECK_TASKS.has(body.taskType) || FACT_AUTO_FIX_TASKS.has(body.taskType))],
     ['years_repair', async () => {
-      if (outcome.kind === 'done' && needsSentenceRepair(body.taskType) && fullResponse.trim()) {
+      if (outcome.kind === 'done' && !topicTask && needsSentenceRepair(body.taskType) && fullResponse.trim()) {
         const years = await repairYears(fullResponse, async (prompt) => {
           const f = await traced('years_repair', () => askDify(prompt, userId, searchQuery, { signal: AbortSignal.timeout(180_000) }).catch(() => null));
           if (!f || !f.ok) return null;
@@ -272,7 +270,7 @@ export async function processGeneration(
       }
     }],
     ['reality_repair', async () => {
-      if (outcome.kind === 'done' && needsSentenceRepair(body.taskType) && fullResponse.trim()) {
+      if (outcome.kind === 'done' && !topicTask && needsSentenceRepair(body.taskType) && fullResponse.trim()) {
         const reality = await repairReality(fullResponse, async (prompt) => {
           const f = await traced('reality_repair', () => askDify(prompt, userId, searchQuery, { signal: AbortSignal.timeout(180_000) }).catch(() => null));
           if (!f || !f.ok) return null;
@@ -299,50 +297,32 @@ export async function processGeneration(
       }
     }],
     ['topic_review', async () => {
-      if (outcome.kind === 'done' && topicTask && (fullResponse.trim() || topicPlan?.angles.length)) {
-        send({ event: 'status', message: '正在逐条核对选题，撞题会自动补写' });
-        const polishSignal = AbortSignal.timeout(35_000);
-        const polish = (text: string) => prepareTopicDraft(text, async (prompt) => {
-          const reply = await traced('topic_polish', () => askDify(prompt, userId, '', { signal: polishSignal })).catch(() => null);
-          if (!reply?.ok) return null;
-          usageMetadata = combinedReviewUsage(usageMetadata, reply.completion.usage ?? {}, 'topic_polish_steps');
-          return reply.text;
-        });
-        const [freshTopics, done, draft] = await Promise.all([
-          loadPriorTopicSections(userId, profileId),
-          profileId ? loadDoneList(userId, profileId) : [],
-          topicContext ? Promise.resolve(topicPlan?.angles.length ? fullResponse : '') : polish(fullResponse),
-        ]);
-        const prior = freshTopics.length ? freshTopics : priorTopics;
-        const result = await finalizeTopicBatch(draft, [...(previousTopic?.topics ?? []), ...prior, ...done.map(({ title }) => ({ title, body: '' }))], requestedTopics, async (refill) => {
-          if (!generationConversationId) return '';
-          const angles = topicContext ? await planDirectionTopics(topicContext, refill.count, refill.avoid, undefined, refill.preferredElements, refill.blocked) : [];
-          if (topicContext && !angles.length) return '';
-          const refillInstructions = topicRefillPrompt(refill, directionSeed);
-          const prompt = topicContext
-            ? [directionAnglesPrompt(topicContext, angles, refill.count), refillInstructions, DIRECTION_TOPIC_DELIVERY].join('\n\n')
-            : refillInstructions;
-          const repair = await traced('topic_refill', () => askDify(prompt, userId, searchQuery, {
-            conversationId: generationConversationId, signal: AbortSignal.timeout(150_000),
-          }));
-          if (!repair.ok) return '';
-          usageMetadata = combinedReviewUsage(usageMetadata, repair.completion.usage ?? {}, 'topic_refill_steps');
-          return holdUnsupported(tidy(anchorDirectionDraft(repair.text, angles)), factIssues).text;
-        }, { directionSeed, topicContext });
-        if (result.requested) {
-          const { text, ...batch } = result;
-          if (result.count) {
-            fullResponse = text;
-            send({ event: 'topic_batch', ...batch });
-            if (topicContext && !result.checked) outcome = { kind: 'error', message: '选题核对暂未完成，已保留可用草稿' };
-          } else {
-            if (creativeWindow && generationConversationId) {
-              await saveDifyConversationId(userId, generationConversationId, profileId, body.taskType, 'creation', generationLane(body.taskType));
-            }
-            const planUnavailable = topicContext && !topicPlan?.angles.length;
-            outcome = { kind: 'error', message: planUnavailable ? '选题核对暂未完成，已保留可用草稿' : result.checked ? '这次没有生成可交付的新选题，请调整要求后再试' : '选题核对暂未完成，请重试' };
-          }
-        }
+      if (outcome.kind !== 'done' || !topicTask) return;
+      // 选题是用户拿走的交付物：不得在生成后改写、筛掉或用内部规则减少条数。
+      // 质量信息只做旁路统计，供页面展示，不影响正文和本轮交付数量。
+      const topics = splitTopicSections(fullResponse);
+      const quality = topicQualitySummary(fullResponse, { allowParallel: Boolean(topicContext?.allowParallelComparison) });
+      usageMetadata = {
+        ...usageMetadata,
+        topic_quality: {
+          accepted: quality.accepted,
+          needs_confirmation: quality.needsConfirmation,
+          blocked: quality.blocked,
+        },
+      };
+      send({
+        event: 'topic_batch',
+        requested: requestedTopics ?? topics.length,
+        count: topics.length,
+        checked: true,
+        removed: 0,
+        replaced: 0,
+        accepted: quality.accepted,
+        needsConfirmation: quality.needsConfirmation,
+        blocked: quality.blocked,
+      });
+      if (quality.needsConfirmation) {
+        send({ event: 'status', message: `${quality.needsConfirmation} 条选题需要现场补充证据或核实事实，正文保持原样` });
       }
     }, topicTask],
     ['plan_route_check', async () => {
@@ -350,19 +330,28 @@ export async function processGeneration(
       const total = Number(settings.count);
       if (!Number.isSafeInteger(total) || total <= 0) return;
       const monthly = body.taskType === '内容规划';
-      const share = normalizeScriptShare(settings.scriptsShare ?? DEFAULT_SCRIPT_SHARE);
-      const picked = settings.routeManual && Array.isArray(settings.pickedRoutes)
+      // 新内容规划、创作方向只用四大脚本：按全四大脚本核对，并加验母题字段与伪差异。
+      const fourOnly = isPlanningFourOnlyPolicy(settings.routePolicy) || isPlanningFourOnlyPolicy(creationSettings.routePolicy);
+      const share = fourOnly ? 100 : normalizeScriptShare(settings.scriptsShare ?? DEFAULT_SCRIPT_SHARE);
+      const picked = !fourOnly && settings.routeManual && Array.isArray(settings.pickedRoutes)
         ? settings.pickedRoutes.filter((key: unknown): key is string => typeof key === 'string') : [];
       const mix = settings.contentMix as ContentMix | undefined;
+      const cardIssues = (text: string) => fourOnly ? planningCardIssues(text) : [];
       const check = (text: string) => {
+        // 主角集中度只用于定点补写，不算不合格
+        const cards = cardIssues(text).filter(c => !c.soft);
+        if (cards.length) return cards.map(c => '方向' + (c.index + 1) + c.reason).join('；');
         const issue = planRouteIssue(text, total, share, monthly, picked, factKnown);
         if (issue || !monthly || !mix || !CONTENT_ROLE_LIST.every(role => Number.isFinite(mix[role]))) return issue;
         const purpose = checkPlan(text, { mix, source: 'override', label: '本轮设置' }, total);
         return purpose.ok ? '' : '按视频目的核对，本月需要' + purpose.expected + '，实际为' + purpose.summary;
       };
+      // 「四大脚本·揭秘型」补成完整名称：只补大类，不改内容
+      if (fourOnly) fullResponse = canonicalFourScriptLabels(fullResponse);
       const issue = check(fullResponse);
-      if (!issue) return;
-      send({ event: 'status', message: '正在按所选脚本打法核对条数并调整内容' });
+      const spreadOnly = !issue && cardIssues(fullResponse).length > 0;
+      if (!issue && !spreadOnly) return;
+      send({ event: 'status', message: spreadOnly ? '有几个方向主角太集中，正在换人重写这几张' : '正在按所选脚本打法核对条数并调整内容' });
       const fillHooks = async (text: string) => {
         const hooks = planHookRepair(text);
         if (!hooks) return text;
@@ -373,15 +362,41 @@ export async function processGeneration(
         usageMetadata = combinedReviewUsage(usageMetadata, fill.completion.usage ?? {}, 'plan_route_repair');
         return tidy(holdUnsupported(hooks.apply(fill.text), factIssues).text);
       };
-      if (issue.includes('缺少爆款元素')) {
-        const patched = await fillHooks(fullResponse);
+      // 只重写不合格的方向卡，合格卡一字不动（最多两轮）。
+      const repairCards = async (text: string) => {
+        let current = text;
+        for (let round = 0; round < 2; round++) {
+          const repair = planningCardRepair(current, cardIssues(current));
+          if (!repair) break;
+          const fill = await traced('plan_card_repair', () => askDify(repair.prompt, userId, '', {
+            conversationId: generationConversationId || undefined, signal: AbortSignal.timeout(180_000),
+          })).catch(() => null);
+          if (!fill?.ok) break;
+          usageMetadata = combinedReviewUsage(usageMetadata, fill.completion.usage ?? {}, 'plan_route_repair');
+          current = canonicalFourScriptLabels(tidy(holdUnsupported(repair.apply(fill.text), factIssues).text));
+        }
+        return current;
+      };
+      if (spreadOnly) {
+        // 只换主角太集中的那几张；补写后整体还合格才采用，否则原样交付
+        const spread = await repairCards(fullResponse);
+        if (!check(spread)) fullResponse = spread;
+        return;
+      }
+      let working = fullResponse;
+      if (cardIssues(working).length) {
+        working = await repairCards(working);
+        if (!check(working)) { fullResponse = working; return; }
+      }
+      if (check(working).includes('缺少爆款元素')) {
+        const patched = await fillHooks(working);
         if (!check(patched)) { fullResponse = patched; return; }
       }
       const monthlyRepair = monthly && total <= 100 && mix && CONTENT_ROLE_LIST.every(r => Number.isFinite(mix[r]) && mix[r] >= 0) &&
-        CONTENT_ROLE_LIST.reduce((sum, r) => sum + mix[r], 0) === 100 ? monthlyRepairPlan(total, mix, share, picked, query) : null;
-      const prompt = monthlyRepair?.prompt ?? [query, '校正刚才的完整方案。' + issue,
-        '同步改写受影响方向的内容、爆款元素、拍摄建议及汇总。保留用户的目的配比、事实与拍摄限制。输出整份可直接使用的修正版。',
-        fullResponse].join('\n\n');
+        CONTENT_ROLE_LIST.reduce((sum, r) => sum + mix[r], 0) === 100 ? monthlyRepairPlan(total, mix, share, picked, query, fourOnly) : null;
+      const prompt = monthlyRepair?.prompt ?? [query, '校正刚才的完整方案。' + (check(working) || issue),
+        '同步改写受影响方向的内容、爆款元素、拍摄建议及汇总。保留用户的目的配比、事实与拍摄限制。输出整份可直接使用的完整修正版。',
+        working].join('\n\n');
       const fixed = await traced('plan_route_repair', () => askDify(prompt, userId, '', {
         conversationId: generationConversationId || undefined, signal: AbortSignal.timeout(300_000),
       })).catch(() => null);
@@ -398,6 +413,7 @@ export async function processGeneration(
           }
         }
         candidate = tidy(holdUnsupported(candidate, factIssues).text);
+        if (cardIssues(candidate).length) candidate = await repairCards(candidate);
         if (check(candidate).includes('缺少爆款元素')) candidate = await fillHooks(candidate);
         const remaining = check(candidate);
         if (!remaining) { fullResponse = candidate; return; }
@@ -405,7 +421,7 @@ export async function processGeneration(
       } else {
         console.warn('[plan-route]', body.taskType, '修正返回', fixed?.message ?? '调用失败');
       }
-      outcome = { kind: 'error', message: '脚本打法配比未达标，已保留草稿，请重试' };
+      outcome = { kind: 'error', message: fourOnly ? '方向卡没有全部达到四大脚本和人货场要求，已保留草稿，请重试' : '脚本打法配比未达标，已保留草稿，请重试' };
     }, body.taskType === '内容规划' || body.taskType === '创作方向'],
   ];
   for (let i = state.nextStep; i < steps.length && outcome.kind === 'done'; i++) {

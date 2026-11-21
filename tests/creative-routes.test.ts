@@ -76,7 +76,8 @@ describe('两套打法的说明', () => {
     expect(ROUTES_GUIDE).toMatch(/太依赖爆款元素/);
     expect(ROUTES_GUIDE).toMatch(/不容易落地/);
     expect(ROUTES_GUIDE).toMatch(/没有成交理由/);
-    expect(ROUTES_GUIDE).toMatch(/计管\*\*片子里发生什么\*\*/);
+    expect(ROUTES_GUIDE).toMatch(/事件怎么走/);
+    expect(ROUTES_GUIDE).toMatch(/每条只选一个/);
   });
 
   it('选题三种分配都说得清', () => {

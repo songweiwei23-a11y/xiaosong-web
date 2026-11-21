@@ -130,8 +130,8 @@ export async function saveGenerationVersion(input: {
         .order('version', { ascending: false }).limit(1).maybeSingle();
       if (error) return null;
       if (latest?.result_sha256 === hash && latest.kind === input.kind && latest.stage === input.stage) return latest.version;
-      // A concurrent or retried draft must never become newer than a final version.
-      if (latest?.kind === 'final' || (input.kind === 'draft' && latest)) return null;
+      // A late draft must never overwrite a processed or final version, but the live stream may checkpoint newer draft snapshots.
+      if (latest?.kind === 'final' || (input.kind === 'draft' && latest && latest.kind !== 'draft')) return null;
       const version = Number(latest?.version ?? 0) + 1;
       const { error: insertError } = await db.from('generation_result_versions').insert({
         task_id: input.taskId, version, kind: input.kind, stage: input.stage.slice(0, 80),

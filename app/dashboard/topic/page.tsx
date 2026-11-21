@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import type { HandoffPayload } from '@/lib/handoff';
 import { useAutoCreationSetup } from '@/hooks/useAutoCreationSetup';
 import { CreationSetupNotice } from '@/components/workspace/CreationSetupNotice';
-import { mergeCreationSettings, settingsForResult, scriptFormOfTopic, REVIEW_SCRIPT_TYPES, topicReasonIds } from '@/lib/creation-settings';
+import { mergeCreationSettings, settingsForResult, scriptFormOfTopic, REVIEW_SCRIPT_TYPES, topicReasonIds, isPlanningFourOnlyPolicy } from '@/lib/creation-settings';
 import { GeneratingIndicator } from '@/components/ui/generating-indicator';
 
 
@@ -18,7 +18,8 @@ import { CONTENT_ROLE_LIST, ROLE_SPECS, type ContentRole } from "@/lib/content-r
 import { resolveMix, type MixSetting, type ResolvedMix } from "@/lib/content-mix";
 import { ContentMixBar, MixCheckLine } from "@/components/workspace/ContentMix";
 import { ROUTE_LIST, ROUTE_HINTS, type CreativeRoute } from "@/lib/creative-routes";
-import { topicRouteOf, topicRoutesOf, tacticOfRoute } from "@/lib/script-route";
+import { directionRouteCards, routeFields, topicRouteOf, topicRoutesOf, tacticOfRoute } from "@/lib/script-route";
+import { AUTO_TACTIC } from '@/lib/creative-routes';
 import { throwApiError, fetchGeneration } from "@/lib/api-error";
 import { notifyGenerated } from "@/lib/upgrade";
 import { createWork, listWorks, type Work } from "@/lib/works";
@@ -42,8 +43,7 @@ import { getActiveProfileId, setActiveProfileId, onActiveProfileChange } from '@
 
 import { useState, useEffect, useMemo } from "react";
 import { readTopicContract } from "@/lib/creation-tree";
-import { readDifyStream, FINISHING_NOTE, topicBatchNotice, type TopicBatchStatus } from '@/lib/sse-stream';
-import { polishTitlesRemote } from '@/lib/title-polish';
+import { readDifyStream, FINISHING_NOTE, type TopicBatchStatus } from '@/lib/sse-stream';
 import { CommentQuestions } from '@/components/topic/CommentQuestions';
 import { Lightbulb, Loader2, Users, Target, Sparkles, Zap, Heart, DollarSign, Eye, Flame, FileText } from "lucide-react";
 import ContinuousDialog from '@/components/ContinuousDialog';
@@ -59,9 +59,12 @@ import { useGenerationTask } from '@/hooks/useGenerationTask';
 import { GenerationTaskNotice } from '@/components/workspace/GenerationTaskNotice';
 import { useRestoreLastResult } from '@/hooks/useRestoreLastResult';
 import { postSafely } from '@/lib/safe-post';
+
 import { buildTopicBoardQuery, topicCreationSettings, topicSettingsFromDirection } from '@/lib/boards/topic-query';
 import { completeBatch } from '@/lib/topic-batch';
 import { createHistoryId } from '@/lib/history-id';
+import { topicQualityContract, topicQualityInstanceMap, stripTopicQualityMetadata } from '@/lib/topic-quality';
+import { TopicQualityPanel } from '@/components/topic/TopicQualityPanel';
 
 export default function TopicPage() {
   const beginProfileRequest = useProfileRequestGuard();
@@ -175,21 +178,70 @@ export default function TopicPage() {
     const ownHistory = batch ? [batch] : history;
     const ownSettings = settingsForResult(ownResult, ownHistory, currentSettings);
     const ownOrigin = originForResult(ownResult, ownHistory, originContent || sourceReference);
+    const selectedSection = splitTopicSections(stripTopicQualityMetadata(ownResult)).find((section) => section.title === title);
+    const routeKey = topicRouteOf(body ?? selectedSection?.body ?? '');
+    const route = routeKey ? routeFields(routeKey) : null;
+    const reading = selectedSection ? readTopicContract(ownResult, title) : null;
+    if (stage === '脚本生成' && selectedSection && (!reading?.node || !route)) {
+      notify('这条选题的脚本结构不完整或同时混用了两套体系，请先明确一个精确结构再生成脚本', 'error');
+      return;
+    }
+    const topicQuality = selectedSection ? topicQualityContract(selectedSection) : undefined;
+    const topicBatchId = batch?.id || activeTopicHistoryId || history.find((item) => item.result === ownResult)?.id;
+    let topicInstanceId = topicInstanceIds[title];
+    if (topicBatchId && (batchId || !topicInstanceId)) {
+      try {
+        const response = await fetch(`/api/topics?historyId=${encodeURIComponent(topicBatchId)}`, { cache: 'no-store' });
+        const data = response.ok ? await response.json() : null;
+        topicInstanceId = data?.topicInstances?.find((item: { title: string; id: string; status: string }) => item.title === title && item.status !== 'deleted')?.id || topicInstanceId;
+      } catch {
+        // Older deployments may not have the stable-instance migration yet.
+      }
+    }
+    const topicSettings = mergeCreationSettings(
+      ownSettings,
+      { topic: title, ...scriptFormOfTopic(body ?? selectedSection?.body ?? '') },
+    );
+    if (route) {
+      if (route.tactic !== AUTO_TACTIC) {
+        topicSettings.tactic = route.tactic;
+        delete topicSettings.structure;
+        delete topicSettings.scriptType;
+      } else {
+        delete topicSettings.tactic;
+        topicSettings.structure = route.structure;
+        topicSettings.scriptType = scriptFormOfTopic(body ?? selectedSection?.body ?? '').scriptType;
+      }
+    }
     const workId = await createWork(title, selectedProfileId || null);
     // 持久保存后再跳（lib/creation-session）：刷新、换设备都能接着这一条
     await openCreationSafely({
-      ...buildCreationHandoff('topic', stage === '脚本生成' ? 'script' : stage === '标题封面' ? 'title' : 'growth', body || title, { topic: title, settings: mergeCreationSettings(ownSettings, { topic: title, ...scriptFormOfTopic(body ?? '') }), originContent: ownOrigin }),
+      ...buildCreationHandoff('topic', stage === '脚本生成' ? 'script' : stage === '标题封面' ? 'title' : 'growth', body || title, {
+        topic: title,
+        settings: topicSettings,
+        originContent: ownOrigin,
+        topicQuality,
+        topicInstanceId,
+        topicHistoryId: topicBatchId,
+      }),
       from: "选题策划",
       topic: title,
+      topicQuality,
+      topicInstanceId,
+      topicHistoryId: topicBatchId,
       workId: workId ?? undefined,
       tab: stage === "开篇钩子" ? "opening" : undefined,
-      // 打法跟着选题一路走，脚本才能按这一计的结构公式排。
-      // 没整批指定时，看这一条自己标的是哪一计
-      // 一条选题只归一派（见 lib/script-route）：标了 36 计就带那一计，标了四大脚本就不带计
-      tactic: (batch ? ownSettings.tactic : tactic) || tacticOfRoute(topicRouteOf(body ?? "")) || undefined,
+      // 路线只从当前选中选题读取，不能被页面或批次残留的另一派覆盖。
+      tactic: route ? (route.tactic === AUTO_TACTIC ? undefined : route.tactic) : undefined,
       note:
         stage === "脚本生成" && body
-          ? buildCreationHandoff('topic', 'script', body, { topic: title, settings: mergeCreationSettings(ownSettings, { topic: title, ...scriptFormOfTopic(body ?? '') }), originContent: ownOrigin }).note
+          ? buildCreationHandoff('topic', 'script', body, {
+              topic: title,
+              settings: topicSettings,
+              originContent: ownOrigin,
+              topicQuality,
+              topicInstanceId,
+            }).note
           : undefined,
     }, (u) => router.push(u), (m) => notify(m, 'error'));
   };
@@ -203,6 +255,8 @@ export default function TopicPage() {
   /** 选题已写完、还在润色标题和保存（2026-11-03 产品方选 A：按钮不转，结果下面一行小字） */
   const [finishing, setFinishing] = useState("");
   const [result, setResult] = useState("");
+  const [activeTopicHistoryId, setActiveTopicHistoryId] = useState<string | null>(null);
+  const [topicInstanceIds, setTopicInstanceIds] = useState<Record<string, string>>({});
   const generation = useGenerationTask('选题策划', (text, previous) => setResult(current => !current || current === previous ? text : current), selectedProfileId || null);
   // 打法认不出结构的选题：带去脚本页会要手选，这里先明示（2026-10-31）
   const unreadTopics = useMemo(
@@ -339,6 +393,7 @@ export default function TopicPage() {
   }, []);
 
   const directionSeed = isTopicDirectionSource(sourceFrom || incomingSetup?.from, sourceReference);
+  const inheritedRoutes = directionSeed ? directionRouteCards(sourceReference) : [];
   const autoSetup = useAutoCreationSetup(incomingSetup, creatorContext, contextLoading, inherited => {
     const s = directionSeed ? topicSettingsFromDirection(inherited) : inherited;
     setMode('quick'); setAccountStage(creatorContext.profile?.account_stage || '有定位，需要内容方向');
@@ -366,10 +421,12 @@ export default function TopicPage() {
     // 方向原文已经作为「方向种子」在参考内容里，核心目的照样守住；个人要求只留给编导自己写的话
     setPersonalRequirement('');
   });
+  // 新内容规划、创作方向带来的方向只用四大脚本：不显示 36 计和改路线入口。
+  const fourOnlyChain = directionSeed && isPlanningFourOnlyPolicy(autoSetup.settings.routePolicy);
   // 和助理共用同一个算法（lib/boards/topic-query），同样的输入得到同样的创作设置
   const currentSettings = topicCreationSettings({
     keyword1, personalRequirement, sourceReference, selectedPlatforms, selectedTracks, selectedContentTypes, selectedStyles,
-    selectedElements, selectedDealReasons, topicRole, topicCount, tactic, autoSettings: autoSetup.settings, creatorContext, directionSeed,
+    selectedElements, selectedDealReasons, topicRole, topicCount, tactic, route, routeExplicit, autoSettings: autoSetup.settings, creatorContext, directionSeed,
   });
 
   // 配比按哪个档案算：快速模式选的那个，没有就用侧边栏当前档案
@@ -539,8 +596,8 @@ export default function TopicPage() {
       // 所以直接拆掉——该过滤的在源头过滤，不该拿整条提示词去冒险。
 
       let batch: TopicBatchStatus | undefined;
-      const requestId = createHistoryId();
       const generateOnce = async () => {
+        const requestId = createHistoryId();
         const response = await fetchGeneration("/api/dify/stream", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -575,17 +632,18 @@ export default function TopicPage() {
       // 立即显示第一批结果，不等待后续处理
       if (isCurrent() && first) setResult(first);
       
-      const accumulatedText = batch ? first : await completeBatch(first, topicCount, generateOnce);
+      const accumulatedText = await completeBatch(first, topicCount, generateOnce);
       // 补写完成后立即更新
       if (isCurrent()) setResult(accumulatedText);
       
-      const batchNotice = batch ? topicBatchNotice(batch) : '';
-      if (batchNotice && isCurrent()) notify(batchNotice, undefined, 7000);
+      if (batch && batch.count < batch.requested && isCurrent()) {
+        notify(`已生成 ${batch.count}/${batch.requested} 条，正在补写缺少的选题`, undefined, 7000);
+      }
       // 条数够了、不用再补写，按钮停转；下面的润色和保存照常做完，期间结果下面一行小字（这页会补写，所以不用 onDraftDone）
       if (accumulatedText && isCurrent()) { setIsGenerating(false); setFinishing(FINISHING_NOTE); }
 
-      // 撞题（标题重复）、模板标题、不符合现实的句子：精准小改后再显示和保存（lib/title-dedupe、lib/title-polish）
-      const polishedText = accumulatedText && !batch ? await polishTitlesRemote(accumulatedText) : accumulatedText;
+      // 选题正文是用户的交付物：不再二次远程润色、改标题或改写内容。
+      const polishedText = accumulatedText;
       // 润色完成后再更新一次
       if (isCurrent() && polishedText !== accumulatedText) setResult(polishedText);
 
@@ -600,6 +658,17 @@ export default function TopicPage() {
           })
         });
         if (response.ok) {
+          const saved = await response.json().catch(() => null);
+          if (saved?.result) setResult(saved.result);
+          if (saved?.id) {
+            setActiveTopicHistoryId(saved.id);
+            try {
+              const instancesResponse = await fetch(`/api/topics?historyId=${encodeURIComponent(saved.id)}`, { cache: 'no-store' });
+              const instancesData = instancesResponse.ok ? await instancesResponse.json() : null;
+              if (instancesData?.topicInstances) setTopicInstanceIds(topicQualityInstanceMap(stripTopicQualityMetadata(saved.result || polishedText), instancesData.topicInstances));
+            } catch { setTopicInstanceIds({}); }
+          }
+          if (saved?.topicInstanceIds && typeof saved.topicInstanceIds === 'object') setTopicInstanceIds(saved.topicInstanceIds);
           await loadHistory();
         }
         // 生成成功：快用完了就轻轻提醒一次（这一页不走 saveGenerationHistory，单独发）
@@ -616,7 +685,10 @@ export default function TopicPage() {
   };
 
   // 结果下方「继续创作」和两个快捷按钮共用：目的、人群、结构、源资料一起往下带
-  const topicFlow = { settings: settingsForResult(result, history, currentSettings), originContent: originForResult(result, history, originContent || sourceReference) };
+  const topicFlow = {
+    settings: settingsForResult(result, history, currentSettings),
+    originContent: originForResult(result, history, originContent || sourceReference),
+  };
   return (
     <WorkspaceLayout
       sidebar={
@@ -759,7 +831,20 @@ export default function TopicPage() {
             拍法。爆款元素管"讲什么内容"，拍法管"用什么形式拍"，两件事。
             37 计平铺出来太多，这里只做一个下拉；真要挑还是去起号页看完整说明。
           */}
-          <CollapsibleSection title="打法（四大脚本 / 起号 36 计）" defaultOpen>
+          {fourOnlyChain ? <CollapsibleSection title="方向指定的脚本结构（只用四大脚本）" defaultOpen>
+            {inheritedRoutes.length
+              ? inheritedRoutes.map((card, i) => <p key={i}>{card.name} · {card.label}</p>)
+              : <p className="text-[12px] text-muted-foreground">这个方向来自只用四大脚本的规划，每条选题会用一个四大脚本结构。</p>}
+          </CollapsibleSection> : inheritedRoutes.length && !routeExplicit ? <CollapsibleSection title="方向指定的脚本结构" defaultOpen>
+            {inheritedRoutes.map((card, i) => <p key={i}>{card.name} · {card.label}</p>)}
+            <button
+              type="button"
+              onClick={() => setRouteExplicit(true)}
+              className="mt-2 text-xs text-primary underline"
+            >
+              本轮改用其他结构
+            </button>
+          </CollapsibleSection> : <CollapsibleSection title="打法（四大脚本 / 起号 36 计）" defaultOpen>
             <Field
               label="用哪套打法"
               stacked
@@ -800,7 +885,10 @@ export default function TopicPage() {
             >
               <select
                 value={tactic}
-                onChange={(e) => setTactic(e.target.value)}
+                onChange={(e) => {
+                  setTactic(e.target.value);
+                  setRouteExplicit(true);
+                }}
                 className={SELECT_CLS}
               >
                 <option value="">不指定</option>
@@ -819,7 +907,7 @@ export default function TopicPage() {
                 </div>
               </div>
             )}
-          </CollapsibleSection>
+          </CollapsibleSection>}
 
           <CollapsibleSection title="爆款元素" defaultOpen>
             <Field
@@ -1082,6 +1170,10 @@ export default function TopicPage() {
           result={result}
           isGenerating={isGenerating}
           finishing={finishing}
+          feedbackHistoryId={activeTopicHistoryId || history.find((item) => item.result === result)?.id}
+          topicHistoryId={activeTopicHistoryId || history.find((item) => item.result === result)?.id}
+          generationTaskId={generation.task?.id}
+          resultVersion={generation.task?.latest?.version}
           title="选题方案"
           flowContext={topicFlow}
           showStats={false}
@@ -1094,7 +1186,12 @@ export default function TopicPage() {
             "每条选题只担一个目的：流量、人设或变现",
           ]}
           generatingHint="正在策划选题…"
-        footer={mixUsed ? <MixCheckLine text={result} resolved={mixUsed.resolved} count={mixUsed.count} /> : undefined}
+        footer={
+          <>
+            {mixUsed ? <MixCheckLine text={result} resolved={mixUsed.resolved} count={mixUsed.count} /> : null}
+            <TopicQualityPanel history={history} currentResult={result} />
+          </>
+        }
         qualityMix={mixUsed}
         onCopy={(text) => copyToClipboard(text)}
         onDownload={(text) => downloadAsFile(text, `选题方案-${new Date().toLocaleDateString()}.txt`)}
@@ -1106,7 +1203,10 @@ export default function TopicPage() {
             label: "写成脚本",
             icon: FileText,
             onClick: async (body) => {
-              const options = parseTopicOptions(body);
+              const cleanBody = stripTopicQualityMetadata(body);
+              const options = parseTopicOptions(cleanBody);
+              const selectedSections = splitTopicSections(cleanBody);
+              const qualityByTitle = Object.fromEntries(selectedSections.map((section) => [section.title, topicQualityContract(section)]));
               // 只有一条候选时，用户其实已经选定了，这里就把作品建出来；
               // 多条时留到脚本页挑完再建——此刻还不知道要做哪条，
               // 提前建只会得到一个名字不对的作品。
@@ -1120,6 +1220,9 @@ export default function TopicPage() {
                 ...buildCreationHandoff('topic', 'script', body, topicFlow),
                 from: "选题策划",
                 topicOptions: options,
+                topicQualities: qualityByTitle,
+                topicInstanceIds,
+                topicHistoryId: activeTopicHistoryId || history.find((item) => item.result === body)?.id,
                 topic: options.length === 1 ? options[0] : undefined,
                 workId,
                 // 打法跟着选题一路走到脚本，脚本才能按这一计的结构公式排
@@ -1161,7 +1264,7 @@ export default function TopicPage() {
           // 查重（lib/topic-dup）：核对润色做完、标题定下来以后再比，这个号有拍过、发过的才比
           dupCheck={!finishing && !!selectedProfileId && !!creatorContext.doneList?.length ? selectedProfileId : null}
           onAction={(title, stage) =>
-            sendTopic(title, stage, splitTopicSections(result).find((s) => s.title === title)?.body)
+            sendTopic(title, stage, splitTopicSections(stripTopicQualityMetadata(result)).find((s) => s.title === title)?.body)
           }
         />
       )}
@@ -1212,6 +1315,11 @@ export default function TopicPage() {
         showStats={false}
         onLoad={(item) => {
           setResult(item.result);
+          setActiveTopicHistoryId(item.id);
+          void fetch(`/api/topics?historyId=${encodeURIComponent(item.id)}`, { cache: 'no-store' })
+            .then((response) => response.ok ? response.json() : null)
+            .then((data) => { if (data?.topicInstances) setTopicInstanceIds(topicQualityInstanceMap(stripTopicQualityMetadata(item.result), data.topicInstances)); })
+            .catch(() => setTopicInstanceIds({}));
           // 那一批当时用的打法也接上，从里面挑一条去写脚本时才带得过去
           const t = item.input_data?.tactic;
           if (typeof t === "string" && t) setTactic(t);

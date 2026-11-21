@@ -10,7 +10,7 @@ import { readDifyStream } from "@/lib/sse-stream";
 import { useGenerationTask } from "@/hooks/useGenerationTask";
 import { GenerationTaskNotice } from "@/components/workspace/GenerationTaskNotice";
 import { postSafely } from "@/lib/safe-post";
-import { prepareVideo, extractAudio, audioSegments } from "@/lib/video-frames";
+import { BENCHMARK_VIDEO_LIMITS, prepareVideo, extractAudio, audioSegments } from "@/lib/video-frames";
 import { transcribeSegments, uploadSheets } from "@/lib/breakdown-client";
 import {
   BENCHMARK_TASK_TYPE,
@@ -149,7 +149,7 @@ export function BenchmarkAnalyzer({ accountId, accountName, platform, onSaved, i
           docs.push(await readDocument(file));
         } else if (kind === "video") {
           setProgress(`拆解视频「${file.name}」：抽画面`);
-          const res = await prepareVideo(file, (s, p) => setProgress(p === undefined ? `${file.name}：${s}` : `${file.name}：${s} ${Math.round(p * 100)}%`));
+          const res = await prepareVideo(file, (s, p) => setProgress(p === undefined ? `${file.name}：${s}` : `${file.name}：${s} ${Math.round(p * 100)}%`), BENCHMARK_VIDEO_LIMITS);
           try {
             const input = res.input;
             setProgress(`「${file.name}」：解出音轨`);

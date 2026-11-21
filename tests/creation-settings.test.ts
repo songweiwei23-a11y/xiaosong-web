@@ -13,7 +13,7 @@ const ctx: CreatorContext = { profile: { id: 'a', account_platform: ['抖音'], 
 const chosen: CreationSettings = {
   topic: '牛肉怎么切', direction: '用真实备菜过程解释鲜切工序', audience: '关心食材的本地年轻顾客', industry: '美食烹饪',
   scriptType: 'show', structure: 'train', purpose: '变现型', platform: '视频号', duration: '37秒', style: '亲切接地气',
-  openingLine: '今天这串牛肉，我切给你看。', openingCards: ['直接说具体的事'], tactic: '过程展示',
+  openingLine: '今天这串牛肉，我切给你看。', openingCards: ['直接说具体的事'],
   elements: ['cost', 'contrast'], dealReasons: ['quality', 'value'], notes: '不得添加未核实的销量和具体串数',
 };
 const original = '今天这串牛肉，我切给你看。每天到店后先检查纹路，再顺纹路分块，切成适合穿串的大小。数量是X串，待核实。';
@@ -44,7 +44,7 @@ describe('全部内容板块一键承接设置', () => {
   it.each(routes)('%s → %s 不丢失方向、人群、结构、开头或时长', (source, target) => {
     const data = buildCreationHandoff(source, target, original, { settings: chosen, originContent: original });
     const settings = resolveCreationSettings(data, ctx);
-    for (const key of ['topic','direction','audience','industry','scriptType','structure','purpose','platform','duration','style','openingLine','tactic','notes'] as const) expect(settings[key]).toBe(chosen[key]);
+    for (const key of ['topic','direction','audience','industry','scriptType','structure','purpose','platform','duration','style','openingLine','notes'] as const) expect(settings[key]).toBe(chosen[key]);
     expect(settings.openingCards).toEqual(chosen.openingCards);
     expect(settings.dealReasons).toEqual(['质量好','性价比']);
     expect(data.sourceContent).toBe(original);
@@ -129,6 +129,13 @@ describe('全部内容板块一键承接设置', () => {
     expect(result.openingCards).toEqual([]);
     expect(resolveCreationSettings({from:'旧稿',settings:{duration:'3至5分钟'}},ctx).duration).toBe('3-5分钟');
   });
+  it('双体系旧设置归一化为 36 计，不再把另一派交接给下游', () => {
+    const settings = resolveCreationSettings({ from: '旧稿', settings: { tactic: '反向操作', scriptType: 'show', structure: 'train' } });
+    expect(settings).toMatchObject({ tactic: '反向操作' });
+    expect(settings.scriptType).toBeUndefined();
+    expect(settings.structure).toBeUndefined();
+  });
+
   it('成交理由跨页面 ID 可以转换；提示词实际承接而非只在页面展示', () => {
     expect(scriptReasonIds(['质量好','性价比'])).toEqual(['quality','price']);
     expect(topicReasonIds(['quality','price'])).toEqual(['quality','value']);

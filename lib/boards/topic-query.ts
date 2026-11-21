@@ -13,16 +13,9 @@ import { SCRIPT_STRUCTURE_NAMES } from '@/lib/tactic-mix';
 // 2026-10-29 回到 10-21 的「工具 + 直接创作」：三种视频说明、两套打法、36 计清单用冻结的 10-21 原文（只换进产品方后来定的三句）
 import { rolesGuide1021 as rolesGuide, roleBrief1021 as roleBrief, ROUTES_GUIDE_1021 as ROUTES_GUIDE, tacticIndex1021 as tacticIndex } from '@/lib/tool-first-1021';
 import { topicSourceRules, topicDesignStandards, topicRoutePrompt, topicDesignFinalCheck, topicPreferredTactic } from '@/lib/topic-design';
+import { directionRouteCards, directionStructureRule, routeFields, FOUR_ONLY_TOPIC_RULE } from '@/lib/script-route';
+import { fourScriptOfStructure, creationSettingsBlock, resolveCreationSettings, mergeCreationSettings, normalizeCreationReasons, REVIEW_SCRIPT_TYPES, scriptTypeForLabel, isPlanningFourOnlyPolicy, type CreationSettings } from '@/lib/creation-settings';
 import { buildContextBlock, describeExecutionConstraints, describeRestrictions, type CreatorContext, type CreatorProfile } from '@/lib/creator-context';
-import {
-  creationSettingsBlock,
-  mergeCreationSettings,
-  normalizeCreationReasons,
-  resolveCreationSettings,
-  REVIEW_SCRIPT_TYPES,
-  scriptTypeForLabel,
-  type CreationSettings,
-} from '@/lib/creation-settings';
 
 /**
  * 选题板块的查询拼装。选题页面和开物助理共用这一份，保证两边给模型的提示词一致。
@@ -94,21 +87,24 @@ export interface TopicBoardQuery {
   autoSettings: CreationSettings;
   creatorContext: CreatorContext | null;
   directionSeed?: boolean;
+  route?: CreativeRoute;
+  routeExplicit?: boolean;
 }
 
-/** 方向卡的示例形式不参与选题默认设置，页面这次手选的形式在后面合并。 */
+/**
+ * 方向卡已选定的结构属于这条创作链：选题必须继承，不能再把它降级为可选“参考”。
+ * 只清掉与选题逐条设计无关的局部展示设置；结构、目的、元素和成交理由保留。
+ */
 export function topicSettingsFromDirection(settings: CreationSettings): CreationSettings {
   const result = { ...settings };
-  delete result.tactic;
-  delete result.scriptType;
-  delete result.structure;
-  delete result.contentType;
+  if (isPlanningFourOnlyPolicy(result.routePolicy)) {
+    delete result.tactic;
+  }
   delete result.openingLine;
   delete result.openingCards;
   delete result.hookType;
   delete result.focusContent;
   delete result.workingScript;
-  delete result.elements;
   return result;
 }
 
@@ -116,25 +112,49 @@ export function topicSettingsFromDirection(settings: CreationSettings): Creation
  * 选题板块的创作设置。选题页面和开物助理都用这一个算法，同样的输入得到同样的设置。
  */
 export function topicCreationSettings(input: TopicSettingsInput): CreationSettings {
-  const autoSettings = input.directionSeed ? topicSettingsFromDirection(input.autoSettings) : input.autoSettings;
+  const carriedSettings = input.directionSeed ? topicSettingsFromDirection(input.autoSettings) : input.autoSettings;
+  const fourOnly = input.directionSeed && isPlanningFourOnlyPolicy(carriedSettings.routePolicy);
+  // 用户在本轮改路由时，不能把方向卡自动带来的另一派字段继续塞进请求。
+  // 之后只由当前页面的路线、内容类型或指定的某一计决定。
+  const autoSettings = input.routeExplicit
+    ? (() => {
+        const cleared = { ...carriedSettings };
+        delete cleared.tactic;
+        delete cleared.structure;
+        delete cleared.scriptType;
+        return cleared;
+      })()
+    : carriedSettings;
+  const explicitlyChangedRoute = Boolean(input.routeExplicit) && !fourOnly;
+  const inheritedRoute = input.directionSeed && !explicitlyChangedRoute ? directionRouteCards(input.sourceReference)[0]?.route : undefined;
+  const inherited = inheritedRoute ? routeFields(inheritedRoute.key) : null;
+  const settings = mergeCreationSettings(autoSettings, {
+    topic: input.keyword1,
+    direction: input.directionSeed ? undefined : input.personalRequirement,
+    platform: input.selectedPlatforms[0],
+    industry: input.selectedTracks.join('、'),
+    scriptType: inheritedRoute?.school === 'four'
+      ? fourScriptOfStructure(inherited?.structure)?.scriptType
+      : REVIEW_SCRIPT_TYPES[autoSettings.scriptType!] === input.selectedContentTypes[0]
+        ? autoSettings.scriptType
+        : scriptTypeForLabel(input.selectedContentTypes[0]),
+    structure: inheritedRoute?.school === 'four' ? inherited?.structure : undefined,
+    style: input.selectedStyles.join('、'),
+    purpose: input.topicRole === '按配比' ? undefined : input.topicRole,
+    elements: input.selectedElements,
+    topicCount: input.topicCount,
+    tactic: fourOnly ? undefined : inheritedRoute?.school === 'tactic' ? inherited?.tactic : input.tactic,
+    dealReasons: normalizeCreationReasons([...autoSettings.dealReasons || [], ...input.selectedDealReasons]),
+  });
+  if (inheritedRoute?.school === 'four') delete settings.tactic;
+  if (inheritedRoute?.school === 'tactic') {
+    delete settings.structure;
+    delete settings.scriptType;
+  }
   return resolveCreationSettings({
     from: '选题策划',
     sourceContent: input.directionSeed ? '' : input.sourceReference || input.keyword1 || input.personalRequirement,
-    settings: mergeCreationSettings(autoSettings, {
-      topic: input.keyword1,
-      direction: input.directionSeed ? undefined : input.personalRequirement,
-      platform: input.selectedPlatforms[0],
-      industry: input.selectedTracks.join('、'),
-      scriptType: REVIEW_SCRIPT_TYPES[autoSettings.scriptType!] === input.selectedContentTypes[0]
-        ? autoSettings.scriptType
-        : scriptTypeForLabel(input.selectedContentTypes[0]),
-      style: input.selectedStyles.join('、'),
-      purpose: input.topicRole === '按配比' ? undefined : input.topicRole,
-      elements: input.selectedElements,
-      topicCount: input.topicCount,
-      tactic: input.tactic,
-      dealReasons: normalizeCreationReasons([...autoSettings.dealReasons || [], ...input.selectedDealReasons]),
-    }),
+    settings,
   }, input.creatorContext);
 }
 
@@ -301,7 +321,7 @@ export function buildTopicBoardQuery(input: TopicBoardInput): TopicBoardQuery {
     viralCases,
     difficulty,
     withHook,
-    tactic,
+    tactic: pageTactic,
     route,
     routeExplicit,
     resolvedMix,
@@ -342,7 +362,13 @@ export function buildTopicBoardQuery(input: TopicBoardInput): TopicBoardQuery {
       const sourced = Boolean(sourceReference.trim());
       const hasScript = carriesScript(incomingSetup);
       const directionSeed = sourced && !hasScript && isTopicDirectionSource(sourceFrom || incomingSetup?.from, sourceReference);
+      // 新内容规划、创作方向带来的方向：全链只用四大脚本，页面残留的计名和改路线都不生效。
+      const fourOnlyChain = directionSeed && isPlanningFourOnlyPolicy(currentSettings.routePolicy);
+      const tactic = fourOnlyChain ? '' : pageTactic;
       const fromDirection = directionSeed || (!hasScript && !sourced && Boolean(tacticByName(tactic)));
+      const structureRule = directionSeed && (!routeExplicit || fourOnlyChain)
+        ? directionStructureRule(sourceReference) || (fourOnlyChain ? FOUR_ONLY_TOPIC_RULE : '')
+        : '';
       if (sourced) {
         const intent = directionSeed ? '' : intentBlock(carriedIntent(incomingSetup));
         query += `【这批选题从带来的内容出发】🚨 最重要，压过下面所有设置\n`;
@@ -509,7 +535,9 @@ export function buildTopicBoardQuery(input: TopicBoardInput): TopicBoardQuery {
       // 拍法。放在输出格式之前，让这条约束离"开始写"最近。
       // 打法决定的是形式不是内容：同一条选题用「反向操作」和用「情境还原」
       // 是两条完全不同的片子，所以它必须影响每一条选题的拍摄思路。
-      if (tactic) {
+      if (structureRule) {
+        query += structureRule + '\n\n';
+      } else if (tactic) {
         const brief = tacticBrief(tactic);
         if (brief) {
           query += `【本批选题的拍法】🎬 方向参考\n\n`;
@@ -523,7 +551,7 @@ export function buildTopicBoardQuery(input: TopicBoardInput): TopicBoardQuery {
         const preferred = directionSeed ? undefined : topicPreferredTactic({ source: sourceReference, direction: personalRequirement, explicit: routeExplicit });
         query += `${topicRoutePrompt({ route, count: topicCount, sourced, explicit: routeExplicit, directionSeed })}\n\n`;
         if (preferred) {
-          query += `【承接原拍法】本轮所有选题继续用${preferred}，差异来自问题与追问。四大脚本只用于组织真实回答，不另换节目。\n${tacticBrief(preferred)}\n\n`;
+          query += `【承接原拍法】本轮所有选题只用${preferred}，差异来自问题、证据与追问。\n${tacticBrief(preferred)}\n\n`;
         } else if (!directionSeed) query += `${ROUTES_GUIDE}\n\n`;
         if (!preferred && route !== '四大脚本') {
           const blocked = tacticsBlockedBy(
@@ -572,7 +600,7 @@ export function buildTopicBoardQuery(input: TopicBoardInput): TopicBoardQuery {
       query += `一句话，写清这条视频要让观众做到什么（停下来、信你、点关注、来店等），要和上面的视频目的一致\n\n`;
       // 这一行的写法固定，页面要从它认出用的哪一计，带到脚本页
       query += `**🅰 打法**\n`;
-      query += fromDirection && !routeExplicit
+      query += structureRule ? '逐字填写所承接方向的完整结构名。\n\n' : fromDirection && !routeExplicit
         ? '一句话说明如何用这一条的实际素材回答观众的问题。贴合时可以标出36计或四大脚本的标准名称。\n\n'
         : `格式：36计·第N计 计名，或 四大脚本·结构（${SCRIPT_STRUCTURE_NAMES.join(' / ')}，写全名）。写清本题里的具体动作。\n\n`;
       if (fromDirection) {
@@ -582,9 +610,9 @@ export function buildTopicBoardQuery(input: TopicBoardInput): TopicBoardQuery {
         const elementsText = selectedElements
           .map((id) => viralElementById(id)?.name ?? id)
           .join('、');
-        query += `**1️⃣ 爆款元素**\n注明用了哪个元素（限 ${elementsText}）以及套的是哪一条句式\n\n`;
+        query += `**1️⃣ 爆款元素**\n格式为「主元素名｜哪个具体镜头能让观众看到这个看点」。主元素从 ${elementsText} 里选，用自己的话命题。\n\n`;
       } else {
-        query += '**1️⃣ 爆款元素**\n四大脚本的选题用2-3个元素及应用方式；36计的选题叠1个就够，不叠写"无"\n\n';
+        query += '**1️⃣ 爆款元素**\n格式为「主元素名｜哪个具体镜头能让观众看到这个看点」。按本条可拍素材选择一个主元素，四大脚本有合适的辅助元素可以补在后面。\n\n';
       }
       query += `**2️⃣ 开篇钩子**\n`;
       if (withHook && fromDirection) {
@@ -611,7 +639,7 @@ export function buildTopicBoardQuery(input: TopicBoardInput): TopicBoardQuery {
        */
       query += fromDirection
         ? '写清从哪条素材开始、下一步发生什么、怎样给出能支撑结尾的证据。顺序随本题的素材变化。\n\n'
-        : '从这条目的对应的结构里挑1个最合适的（见上面「三种视频」），把每步对应的具体问题、动作或证据写清楚，能直接指导拍摄和剪辑。结构标签不能替代内容。\n用 36 计的：计的公式管事件怎么走，这里的结构管话怎么讲，两者叠加；纯按计的公式拍、不另套结构的，写"按计的公式走"\n\n';
+        : '沿本条已选的唯一结构展开，每步写具体问题、动作或证据。\n\n';
       query += `**5️⃣ 结尾行动指令**\n`;
       query += `只写一个，按目的来：流量型要关注或评论，人设型要关注或看主页，变现型要私信、到店或留资中的一个\n\n`;
       query += `**6️⃣ 执行要点**\n`;
@@ -644,8 +672,8 @@ export function buildTopicBoardQuery(input: TopicBoardInput): TopicBoardQuery {
       query += `5. 变现型选题必须写成交理由和转化路径（最多15字）\n`;
       // 原来「严格控制在220字以内」：把选题的内容方向、关键画面压得太薄（2026-10-06 产品方：不框死上限，先保证质量）
       query += `6. 每条把上面各项写清楚、写具体，去废话、不注水；不用为了凑短省掉关键画面和内容方向。最后不用再写总览表和「自检确认」清单（页面会自动核对），篇幅留给选题本身\n`;
-      if (quickTopics && topicCount <= 3) query += `7. 用户选的是「快速 3 条」：每条只写视频目的、打法、开篇钩子、脚本结构（三四行）、结尾行动指令，每项一两句；爆款元素、执行要点、成交理由合成一句写在结构后面。每条 500 字以内\n`;
+      if (quickTopics && topicCount <= 3) query += `7. 用户选的是「快速 3 条」：每条简明写视频目的、打法、开篇钩子、脚本结构、核心问题与观众价值、取材与内容推进、事实边界。问题与取材须具体到能拍，事实边界说明哪些需现场核实；爆款元素、执行要点、成交理由可合成一句写在结构后面。每条 500 字以内\n`;
       query += `\n${topicDesignFinalCheck(fromDirection)}\n`;
 
-  return { query: query + creationSettingsBlock(currentSettings, fromDirection ? 'topic' : 'chain'), mixUsed };
+  return { query: query + creationSettingsBlock(currentSettings, fromDirection ? 'topic' : 'chain') + (structureRule ? '\n' + structureRule : ''), mixUsed };
 }

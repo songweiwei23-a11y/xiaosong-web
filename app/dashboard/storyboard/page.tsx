@@ -4,7 +4,7 @@ import { GenerationTaskNotice } from '@/components/workspace/GenerationTaskNotic
 import type { HandoffPayload } from '@/lib/handoff';
 import { useAutoCreationSetup } from '@/hooks/useAutoCreationSetup';
 import { CreationSetupNotice } from '@/components/workspace/CreationSetupNotice';
-import { resolveCreationSettings, mergeCreationSettings, settingsForResult, creationSettingsBlock } from '@/lib/creation-settings';
+import { resolveCreationSettings, mergeCreationSettings, settingsForResult, creationSettingsBlock, isPlanningFourOnlyPolicy } from '@/lib/creation-settings';
 import { GeneratingIndicator } from '@/components/ui/generating-indicator';
 
 
@@ -289,6 +289,7 @@ ${CONTENT_TYPES.map((t) => `- ${t.value}：${t.label}，${t.desc}`).join("\n")}
         visualStyle: quickVisualStyle,
         visualStyleLabel: VISUAL_STYLES.find((s) => s.value === quickVisualStyle)?.label || "电影感",
         additionalInfo: quickAdditional,
+        fourOnly: isPlanningFourOnlyPolicy(currentSettings.routePolicy),
       });
 
       const response = await fetchGeneration("/api/dify/stream", {

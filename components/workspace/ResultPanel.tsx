@@ -36,6 +36,7 @@ import { PreferenceHint } from '@/components/preferences/PreferenceHint';
 import { WordDownloadButton } from '@/components/ui/WordDownloadButton';
 import { reportQuality } from '@/lib/quality-report';
 import { buildFactFixContext, factCheckCreationSource } from '@/lib/fact-fix';
+import { stripTopicQualityMetadata } from '@/lib/topic-quality';
 import type { ResolvedMix } from '@/lib/content-mix';
 
 /**
@@ -89,6 +90,12 @@ export function ResultPanel({
   individualPlans = false,
   qualityMix,
   canvasTaskType,
+  feedbackHistoryId,
+  topicHistoryId,
+  topicInstanceIds,
+  topicQuality,
+  generationTaskId,
+  resultVersion,
   finishing,
 }: {
   result: string;
@@ -132,6 +139,12 @@ export function ResultPanel({
   individualPlans?: boolean;
   /** 按配比出的（选题、方向）：生成完体检时核对条数 */
   qualityMix?: { resolved: ResolvedMix; count: number } | null;
+  feedbackHistoryId?: string;
+  topicHistoryId?: string;
+  topicInstanceIds?: Record<string, string>;
+  topicQuality?: import('@/lib/topic-quality').TopicQualityContract;
+  generationTaskId?: string;
+  resultVersion?: number;
   /** 画布版本存成哪种任务的记录；不传按板块定（开篇页一页两种任务，自己传） */
   canvasTaskType?: string;
 }) {
@@ -144,7 +157,7 @@ export function ResultPanel({
   const { body, report, stats, quality } = useMemo(() => {
     const split = splitQualityReport(result);
     // 模型自称「自检通过 / 无虚构」一律删掉再展示、复制、带去下一步（lib/self-cert）：它不可信，真假以程序核对为准
-    const cleanBody = stripSelfCert(split.body);
+    const cleanBody = stripTopicQualityMetadata(stripSelfCert(split.body));
     return {
       body: cleanBody,
       report: split.report,
@@ -401,7 +414,7 @@ export function ResultPanel({
         </div>
       )}
       {body && !isGenerating && <TabooScan body={view} onContinue={continueResult} />}
-      {body && !isGenerating && segment && <ResultFeedback key={`${body.length}:${body.slice(0, 80)}`} board={segment} excerpt={body} />}
+      {body && !isGenerating && segment && <ResultFeedback key={`${body.length}:${body.slice(0, 80)}`} board={segment} excerpt={body} topicInstanceId={flowContext?.topicInstanceId} topicHistoryId={topicHistoryId || flowContext?.topicHistoryId} topicInstanceIds={topicInstanceIds} topicQuality={topicQuality} workId={flowContext?.workId} historyId={feedbackHistoryId} generationTaskId={generationTaskId} resultVersion={resultVersion} />}
       {/*
        * 继续创作 / 收藏：放在正文底部（2026-10-02 产品方要求）。原来在正文上面，
        * 用户读完往下找下一步找不到；而且顶部那时还没读内容，不知道该勾哪几条。

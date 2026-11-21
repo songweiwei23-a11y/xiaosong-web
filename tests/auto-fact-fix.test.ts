@@ -31,13 +31,14 @@ describe('删掉模型给自己发的合格证', () => {
 
 describe('接到页面', () => {
   it('结果区展示、复制、带去下一步前都先删；自由对话写完删了再存', () => {
-    expect(readCode('components/workspace/ResultPanel.tsx')).toMatch(/const cleanBody = stripSelfCert\(split\.body\)/);
+    expect(readCode('components/workspace/ResultPanel.tsx')).toMatch(/const cleanBody = stripTopicQualityMetadata\(stripSelfCert\(split\.body\)\)/);
     expect(readCode('app/dashboard/free-chat/page.tsx')).toMatch(/const cleaned = stripSelfCert\(assistantText\)/);
   });
-  it('只对刚生成的结果自动修正一次（翻历史不自动跑，免得重复花钱）', () => {
+  it('结果区只展示待核对项，不会在查看历史或刚生成正文时静默改写', () => {
     const panel = readCode('components/workspace/ResultPanel.tsx');
-    expect(panel).toMatch(/autoFix=\{!!canvasTask && freshBody === body\}/);
+    expect(panel).toMatch(/const \[freshBody, setFreshBody\] = useState<string \| null>\(null\)/);
     expect(panel).toMatch(/setFreshBody\(body\)/);
+    expect(panel).toMatch(/autoFix=\{false\}/);
     const notice = readCode('components/workspace/FactCheckNotice.tsx');
     expect(notice).toMatch(/autoTried\.current === autoKey\) return/);
   });

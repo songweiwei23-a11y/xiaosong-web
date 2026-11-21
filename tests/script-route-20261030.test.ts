@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { GROWTH_TACTICS } from '@/lib/growth-tactics';
 import { FOUR_SCRIPT_CHOICES } from '@/lib/creation-settings';
 import {
-  routeOptions, routeKeyOf, routeFields, topicRouteOf, topicRoutesOf, tacticOfRoute, planRouteRule, ONE_SCHOOL_RULE,
+  directionRouteCards, directionStructureRule, topicStructureIssue, routeOptions, routeKeyOf, routeFields, topicRouteOf, topicRoutesOf, tacticOfRoute, planRouteRule, ONE_SCHOOL_RULE,
 } from '@/lib/script-route';
 import { AUTO_TACTIC } from '@/lib/creative-routes';
 import { buildScriptBoardQuery } from '@/lib/boards/script-query';
@@ -81,6 +81,38 @@ describe('选题标了哪一派，跳到脚本就用哪一派', () => {
   });
 });
 
+describe('方向指定结构会锁定选题并拒绝混派', () => {
+  const direction = [
+    '### 方向1：案例讲清发质差异',
+    '- **内容类型**：四大脚本·教知识·案例型',
+  ].join('\n');
+
+  it('方向卡解析为精确的四大脚本路线，并把采访留在取材层', () => {
+    const cards = directionRouteCards(direction);
+    expect(cards).toHaveLength(1);
+    expect(cards[0].route.key).toBe('four:case');
+    expect(directionStructureRule(direction)).toContain('不能自动变成「36计·街头采访」');
+  });
+
+  it('案例型选题带着采访取材时仍通过；另一派结构会被确定性拦截', () => {
+    const accepted = [
+      '## 选题1：烫染前先查哪一点',
+      '**承接**：方向1：案例讲清发质差异，用顾客许可的发质检查做案例。',
+      '**🅰 打法**',
+      '四大脚本·教知识·案例型：从实际咨询案例拆解判断。',
+      '**脚本结构**',
+      '案例 → 拆解 → 复制；采访只保留现场原话。',
+    ].join('\n');
+    expect(topicStructureIssue(accepted, direction)).toBe('');
+    const mixed = accepted.replace('案例 → 拆解 → 复制；采访只保留现场原话。', '36计·第35计 街头采访后再按案例 → 拆解 → 复制。');
+    expect(topicStructureIssue(mixed, direction)).toContain('同时出现其他脚本结构');
+  });
+
+  it('混派选题不再静默偏向 36 计', () => {
+    expect(topicRouteOf('**🅰 打法**\n36计·第35计 街头采访\n四大脚本·教知识·案例型')).toBe('');
+  });
+});
+
 describe('脚本提示词：36 计和四大脚本不叠加', () => {
   const input = {
     topic: '装修里最贵的错误', platform: '抖音', scriptType: 'discuss', autoScriptType: false, effectiveRole: '人设型' as const, isAd: false,
@@ -138,25 +170,25 @@ describe('内容规划、创作方向：手选优先，其次比例，都没有�
     expect(ONE_SCHOOL_RULE).toContain('一条内容只用一派');
   });
 
-  it('内容规划提示词：手选的打法进了提示词；默认没有手选时不带手选的字样', () => {
+  it('内容规划提示词：只用四大脚本，旧的手选打法字段不再进提示词', () => {
     const base = {
       lastMonth: '' as const, recordedLastMonth: null, count: 12, focus: [], events: '', notes: '',
       resolved: resolveMix(null, null, ''), profileSummary: '- 档案名称：测试', industry: '测试行业',
     } as never;
     const plain = buildContentPlanPrompt(base);
-    expect(plain).toContain('四大脚本 10，36计 2');
+    expect(plain).toContain('本链路只允许四大脚本');
+    expect(plain).not.toContain('36计 2');
     const picked = buildContentPlanPrompt({ ...(base as object), pickedRoutes: ['tactic:反向操作'] } as never);
-    expect(picked).toContain('这批只用下面这些打法');
-    expect(picked).not.toContain('全部用 36 计');
+    expect(picked).toBe(plain);
   });
 
-  it('创作方向提示词：内容类型那一行改成两派只选一派，不再同时要求 36 计和讲法', () => {
+  it('创作方向提示词：内容类型只写一个四大脚本结构，不再要求 36 计和讲法', () => {
     const p = buildDirectionPrompt({
       purposes: ['流量型'], formats: [], count: 6, depth: 'quick', profileSummary: '- 档案名称：测试', contextBlock: '', industry: '测试行业',
       pickedRoutes: [`four:${FOUR_SCRIPT_CHOICES[0].structure}`],
     } as never);
-    expect(p).toContain('这批只用下面这些打法');
-    expect(p).toContain('二者只选一派');
+    expect(p).toContain('本链路只允许四大脚本');
+    expect(p).not.toContain('这批只用下面这些打法');
     expect(p).not.toContain('- **讲法**：从四大脚本里挑一个结构');
   });
 });

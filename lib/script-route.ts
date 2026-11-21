@@ -9,7 +9,7 @@
  *
  * 脚本页、选题跳转、内容规划、创作方向都从这里取选项和判定，别在别处再写一份。
  */
-import { FOUR_SCRIPT_CHOICES, fourScriptOfStructure, scriptFormOfTopic } from './creation-settings';
+import { FOUR_SCRIPT_CHOICES, fourScriptOfStructure, isPlanningFourOnlyPolicy, scriptFormOfTopic, type CreationSettings } from './creation-settings';
 import { GROWTH_TACTICS } from './growth-tactics';
 import { roleOfTactic } from './content-roles';
 import { AUTO_TACTIC, tacticInText } from './creative-routes';
@@ -63,6 +63,63 @@ export function tacticOfRoute(key: string): string | undefined {
   return key.startsWith('tactic:') ? key.slice('tactic:'.length) : undefined;
 }
 
+/** Only read the selected cards' declared structure, never a tactic mentioned as evidence. */
+export function directionRouteCards(reference: string) {
+  const text = reference.split('【最初的想法')[0].replace(/\*\*/g, '');
+  const options = routeOptions();
+  const cards: { name: string; route: RouteOption; label: string }[] = [];
+  let name = '';
+  for (const line of text.split('\n')) {
+    const heading = line.match(/^\s*(?:#{2,4}\s*)?方向\s*[\d一二三四五六七八九十]*\s*[：:、.]\s*(.+)$/u);
+    if (heading) name = heading[1].trim();
+    const field = line.match(/^\s*[-*]?\s*(?:内容类型|指定脚本结构)(?:（[^）]*）)?\s*[：:]\s*(.+)$/u)?.[1];
+    if (!field) continue;
+    const value = field.normalize('NFKC').replace(/\s/g, '');
+    const route = options.find(o => value.includes(o.title.replace(/\s/g, '')) || (o.school === 'tactic' && value.includes(o.key.slice(7))));
+    if (route) cards.push({ name, route, label: (route.school === 'four' ? '四大脚本·' : '36计·') + route.title });
+  }
+  return cards;
+}
+
+/** 四大脚本专用链的选题、脚本、分镜：方向卡没写出可识别结构时也不能退回 36 计。 */
+export const FOUR_ONLY_TOPIC_RULE = '这批内容来自只用四大脚本的创作链：每条只用一个四大脚本结构，写成「四大脚本·结构名」（' + FOUR_SCRIPT_CHOICES.map(c => c.name).join('、') + '）。不得写36计、三十六计或任何计名；采访、观察、实测只是取证手段。';
+
+export function directionStructureRule(reference: string): string {
+  const cards = directionRouteCards(reference);
+  if (!cards.length) return '';
+  return [
+    '每条选题只承接一个所选方向。「承接」先写该方向原名，「打法」一栏逐字写该方向的完整结构名；不得追加另一派结构。',
+    '表达框架与脚本推进沿用同一个结构。采访原话、现场观察、实测与追问只是取证手段，不能自动变成「36计·街头采访」或任何另一派打法。',
+    '各题的差异只能来自观众问题、案例、证据、动作和爆款看点。',
+    ...cards.map(c => c.name + ' → ' + c.label),
+  ].join('\n');
+}
+
+export function topicStructureIssue(markdown: string, reference: string): string {
+  const cards = directionRouteCards(reference);
+  if (!cards.length) return '';
+  const topics = splitTopicSections(markdown);
+  if (!topics.length) return '缺少可识别的逐条选题';
+  for (const topic of topics) {
+    const body = topic.body.replace(/<!--[^]*?-->/g, '').replace(/\*\*/g, '');
+    const readField = (names: string) => body.match(new RegExp('^[\\t #>*🅰️0-9⃣-]*(?:' + names + ')[\\t ]*(?:[：:][\\t ]*)?(?:\\r?\\n[\\t -]*)?([^\\n]+)', 'mu'))?.[1]?.trim() ?? '';
+    const anchor = readField('承接');
+    const card = cards.length === 1 ? cards[0] : cards.find(c => c.name && anchor.includes(c.name));
+    if (!card) return topic.title + '缺少所选方向的名称';
+    const label = readField('打法|指定脚本结构|内容类型');
+    const structure = readField('脚本结构');
+    const frame = readField('表达框架');
+    const route = card.route;
+    const specified = route.school === 'four' ? route.title : route.key.slice(7);
+    if (!label.includes(specified)) return topic.title + '应使用' + card.label;
+    const declared = [label, frame, structure].join('\n');
+    const mixed = route.school === 'four' ? /(?:36\s*计|第\s*\d+\s*计)/u.test(declared) || /^(?:人物采访|街头采访|街采)(?:$|[｜|：:·（(，,])/mu.test([frame, structure].join('\n'))
+      : /四大脚本/u.test(declared);
+    if (mixed || routeOptions().some(o => o.school === 'four' && o.key !== route.key && declared.includes(o.title))) return topic.title + '同时出现其他脚本结构';
+  }
+  return '';
+}
+
 /** 一个选项归哪一派 */
 export function schoolOf(key: string): RouteSchool | undefined {
   if (key.startsWith('four:')) return 'four';
@@ -88,14 +145,15 @@ export function routeFields(key: string): { tactic: string; structure: string } 
 }
 
 /**
- * 一段选题正文标的是哪一派（只认明确标出的那一行；36 计先于四大脚本）。
- * 没标返回空串。
+ * 一段选题正文标的是哪一派。两派同时出现时返回空：混派是无效契约，
+ * 不能再用“36 计优先”悄悄掩盖，从而把错误路线带给脚本页。
  */
 export function topicRouteOf(body: string): string {
   const tactic = tacticInText(body);
-  if (tactic) return `tactic:${tactic}`;
-  // 四大脚本：写全名「晒过程·火车节」；只写类型「聊观点」时结构留空，不替编导选（脚本页会提示手选），见 scriptFormOfTopic
+  // 四大脚本：写全名「晒过程·火车节」；只写类型时结构留空，不替编导选。
   const four = scriptFormOfTopic(body);
+  if (tactic && four.structure) return '';
+  if (tactic) return `tactic:${tactic}`;
   return four.structure ? `four:${four.structure}` : '';
 }
 
@@ -107,6 +165,166 @@ export function topicRoutesOf(markdown: string): Record<string, string> {
     if (key) out[s.title] = key;
   }
   return out;
+}
+
+export function fourOnlyPlanningRouteRule(): string {
+  return `本链路只允许四大脚本。每张卡必须写且只写一个精确结构，写成「四大脚本·」加下列完整名称之一（含大类，例如「四大脚本·晒过程·过程展示」，不能只写「四大脚本·过程展示」）：${FOUR_SCRIPT_CHOICES.map((choice) => choice.name).join('、')}。不得写36计、三十六计、计名、裸脚本大类或第二套结构；采访、观察、实测只可作为取材动作。`;
+}
+
+/**
+ * 「四大脚本·揭秘型」这类漏了大类的写法补成完整名称（2026-11-21 真实模型验收里出现）。
+ * 每个结构名只属于一个大类，补全不改变意思；已写全的不动。
+ */
+export function canonicalFourScriptLabels(text: string): string {
+  return FOUR_SCRIPT_CHOICES.reduce((out, c) => out.replace(new RegExp('四大脚本\\s*[·・.．]\\s*' + c.shape + '(?![\\p{L}])', 'gu'), '四大脚本·' + c.name), text);
+}
+
+/**
+ * 内容规划、创作方向的发散合同（2026-11-21 产品方）：方向围绕人货场设计，不靠打法凑差异。
+ * 先定母题（人货场切点、人群时刻、写作对象、证据），再配目的、爆款元素，最后才选四大脚本结构。
+ */
+export const PLANNING_DIVERGENCE_RULE = [
+  '设计顺序：先盘点这个账号能亲自拍到的人（老板、员工、顾客、同行、供货方）、货（在卖的商品和服务、价格带、工艺）、场（门店、后厨、仓库、上门现场、街坊和本地场景）；把它们组合成不同的人货场切点，再确定目标人群在什么具体时刻会关心、这条讲给谁听、靠什么真实证据拍出来；然后配视频目的和主爆款元素；最后才为这个母题选一个最合适的四大脚本结构。',
+  '结构跟着母题选，不拿结构凑差异：同一结构可以出现在多个方向，但这些方向的人货场切点、人群时刻、写作对象和证据必须实质不同。',
+  '任意两个方向至少在两项上实质不同：人货场切点、目标人群与时刻、写作对象、证据来源、视频目的、主爆款元素。',
+  '人要轮换：人货场切点开头写这张卡的主角（只写一个人或一类人）。一批里主角至少用到 3 种（老板或主厨、员工、熟客、第一次来的顾客、供货方、隔壁商户、同行、街坊等），同一个主角最多占一半的方向。档案里没写的人只能作为待采访、待观察的对象出现，不编他们的经历和原话。',
+  '货和场也要轮换：不要所有方向都围着同一个招牌品、同一个摊位或同一个操作台；在卖的其他品类、价格带、采购和备料、打烊后、上门或街坊场景都可以成为切点。',
+  '爆款元素只从八大爆款元素里选：' + VIRAL_ELEMENTS.map(e => e.name).join('、') + '。成交理由清单里的卖点词、36计的计名、热点和认知类说法都不是爆款元素：卖点写进成交理由，其余写进“观众为什么会停下来看”。',
+  '以下都算伪差异、不算新方向：只换标题同义词；同一个问题换个地点或道具；同一组镜头贴不同爆款元素标签；只换结构名而证据和叙事推进不变；同一人货场关系分成“避坑版、故事版、老板版、体验版”。',
+  '资料不够时宁可写“待观察/待采访/待实测：要拍什么、问谁、看什么”，或少出可拍方向；不得编造人物、顾客反馈、价格、效果、经营数据或案例。',
+].join('\n');
+
+/**
+ * 方向卡的爆款元素一栏（2026-11-21）：Dify「开物」应用的系统提示词里另有 17 个成交理由和 36 计清单，
+ * 模型会把「专业强」「便利性」「地域差异」这类词填进元素栏；这里写死起头格式，和 hasPlanHook 的读法一致。
+ */
+export const PLANNING_ELEMENT_FIELD = '- **爆款元素**：开头直接写一个元素名，只能是八大爆款元素之一（' + VIRAL_ELEMENTS.map(e => e.name).join('、') + '），再用「｜」接观众为什么会停下来看、镜头怎么兑现，例如「成本｜镜头里数出一份串串用了多少料」；不要写成「主元素是……」，不要用成交理由或计名当元素';
+
+/** 四大脚本专用链每张方向卡必须填的母题字段；字段名与 lib/direction-seed 读取的一致。 */
+export const PLANNING_MOTHER_FIELDS = [
+  '- **人货场切点**：主角（一个人或一类人）× 什么商品或服务（货）× 在哪个场景（场），写成「人 × 货 × 场」',
+  '- **目标人群与时刻**：哪类人、在什么具体时刻或处境下会想看这条',
+  '- **写作对象**：这条讲给谁听、替谁说话（如：第一次来的顾客、犹豫的老客、同行、路过的街坊）',
+  '- **证据/待取材**：真实可拍的证据来源；还没有的写“待观察/待采访/待实测：拍什么、问谁”',
+].join('\n');
+
+const MOTHER_FIELD_LABELS = ['人货场切点', '目标人群与时刻', '写作对象', '证据/待取材'] as const;
+// 「第三计划」「36计算」这类普通词不算计名
+const TACTIC_WORDS = /(?:36\s*计|三十六计|第\s*[\d一二三四五六七八九十]+\s*计)(?![划算较时量费数件])/u;
+
+function planCards(text: string) {
+  return text.normalize('NFKC').replace(/\*\*/g, '').split(/(?=^#{2,4}\s*方向\s*\d+)/m)
+    .filter(card => /^#{2,4}\s*方向\s*\d+/.test(card))
+    .map(card => card.split(/\n#{1,4}\s/)[0]);
+}
+
+function cardField(card: string, label: string): string {
+  const escaped = label.replace(/[/]/g, '\\/');
+  return card.match(new RegExp('^[\\t >-]*' + escaped + '\\s*[:：]\\s*(.+)$', 'mu'))?.[1]?.trim() ?? '';
+}
+
+const signature = (value: string) => value.replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * 四大脚本专用链的方向卡验收：母题字段齐全、全文不出现 36 计、批内没有同一母题的伪差异。
+ * 返回有问题的卡序号（从 0 起）和原因；全部合格返回空数组。
+ */
+/** 人货场切点里的主角：第一个「×」前那段，去掉括号里的补充说明 */
+export function planningSubject(card: string): string {
+  const pgp = cardField(card, '人货场切点');
+  const head = pgp.split(/\s*[×xX＊*]\s*/u)[0].replace(/[（(][^）)]*[）)]/gu, '').replace(/[（(]?人[）)]?$/u, '');
+  return signature(head);
+}
+
+/**
+ * 主角集中度（不阻断交付，只用于定点补写）：4 张以上的批次，同一个主角最多占一半；6 张以上至少 3 种主角。
+ * 超出的卡按出现顺序从后往前挑出来，交给补写换主角。
+ */
+function subjectSpreadIssues(cards: string[]): PlanningCardIssue[] {
+  const subjects = cards.map(planningSubject);
+  const valid = subjects.filter(Boolean);
+  if (valid.length < 4) return [];
+  const groups = new Map<string, number[]>();
+  subjects.forEach((s, i) => { if (s) groups.set(s, [...(groups.get(s) ?? []), i]); });
+  const limit = Math.floor(valid.length / 2);
+  const out: PlanningCardIssue[] = [];
+  for (const [subject, indexes] of groups) {
+    if (indexes.length > limit) for (const index of indexes.slice(limit)) out.push({ index, reason: `主角又是「${subject}」，本批已有${indexes.length}张都是他，换一个不同的人做主角`, soft: true });
+  }
+  if (!out.length && valid.length >= 6 && groups.size < 3) {
+    const largest = [...groups.values()].sort((a, b) => b.length - a.length)[0];
+    out.push({ index: largest[largest.length - 1], reason: '本批主角少于3种，换一个前面没出现过的人做主角', soft: true });
+  }
+  return out;
+}
+
+export interface PlanningCardIssue { index: number; reason: string; /** 主角集中度：只补写，不阻断交付 */ soft?: boolean }
+
+export function planningCardIssues(text: string): PlanningCardIssue[] {
+  const cards = planCards(text);
+  const issues: PlanningCardIssue[] = [];
+  const seen = new Map<string, number>();
+  for (const [index, card] of cards.entries()) {
+    if (TACTIC_WORDS.test(card)) { issues.push({ index, reason: '出现了36计，这条链只能用四大脚本' }); continue; }
+    const missing = MOTHER_FIELD_LABELS.filter(label => signature(cardField(card, label)).length < 4);
+    if (missing.length) { issues.push({ index, reason: '缺少' + missing.join('、') }); continue; }
+    const key = signature(cardField(card, '人货场切点')) + '|' + signature(cardField(card, '写作对象'));
+    const first = seen.get(key);
+    if (first !== undefined) issues.push({ index, reason: `和方向${first + 1}的人货场切点、写作对象相同，只是换了说法` });
+    else seen.set(key, index);
+  }
+  const flagged = new Set(issues.map(i => i.index));
+  return [...issues, ...subjectSpreadIssues(cards).filter(i => !flagged.has(i.index))].sort((a, b) => a.index - b.index);
+}
+
+/** 只重写不合格的方向卡，合格卡一字不动。 */
+export function planningCardRepair(markdown: string, issues: { index: number; reason: string }[]) {
+  const blocks = markdown.split(/(?=^#{2,4}\s*方向\s*\d+)/m);
+  const cardBlocks = blocks.map((block, i) => ({ block, i })).filter(({ block }) => /^#{2,4}\s*方向\s*\d+/.test(block));
+  const targets = issues.flatMap(({ index, reason }) => {
+    const hit = cardBlocks[index];
+    if (!hit) return [];
+    const card = hit.block.split(/\n(?=#{1,4}\s)/)[0];
+    return [{ id: index + 1, reason, card }];
+  });
+  if (!targets.length) return null;
+  const kept = cardBlocks.filter((_, i) => !issues.some(issue => issue.index === i))
+    .map(({ block }) => cardField(block.normalize('NFKC').replace(/\*\*/g, ''), '人货场切点')).filter(Boolean);
+  const prompt = [
+    '只重写下面这些不合格的方向卡，其他方向已经保留，不要输出。',
+    PLANNING_DIVERGENCE_RULE,
+    fourOnlyPlanningRouteRule(),
+    '每张卡保留原来的方向编号、视频目的和本月条数（如有），按原卡的字段格式重写全部字段，且必须包含：\n' + PLANNING_MOTHER_FIELDS + '\n' + PLANNING_ELEMENT_FIELD,
+    kept.length ? '已保留方向的人货场切点（新卡不得与它们相同或只换说法；要求换主角的，主角不能再用这里已占一半的人）：' + kept.join('；') : '',
+    // 2026-11-21 真实模型验收：要它回 JSON 时，卡片正文里的英文引号常让解析失败，补写整轮作废；改为直接回 Markdown
+    '要重写的卡：\n\n' + targets.map(t => `【方向${t.id}】要改的原因：${t.reason}\n原卡：\n${t.card.trim()}`).join('\n\n'),
+    '直接输出重写后的卡片 Markdown：每张以「### 方向N：」开头，N 用原编号；只输出这几张卡，卡与卡之间不写别的内容。',
+  ].filter(Boolean).join('\n\n');
+  function apply(raw: string): string {
+    const replies = new Map<number, string>();
+    for (const part of raw.split(/(?=^#{2,4}\s*方向\s*\d+)/m)) {
+      const id = Number(part.match(/^#{2,4}\s*方向\s*(\d+)/)?.[1]);
+      const text = part.replace(/(?:\n\s*-{3,}\s*)+$/, '').trim();
+      if (id && targets.some(t => t.id === id) && !replies.has(id) && text.split('\n').length > 2) replies.set(id, text);
+    }
+    if (!replies.size) return markdown;
+    const result = [...blocks];
+    for (const target of targets) {
+      const next = replies.get(target.id);
+      if (!next) continue;
+      const { i } = cardBlocks[target.id - 1];
+      const tail = blocks[i].slice(target.card.length);
+      result[i] = next + (target.card.match(/\s*$/)?.[0] || '\n\n') + tail;
+    }
+    return result.join('');
+  }
+  return { prompt, apply };
+}
+
+/** 规划/方向链的策略校验：新链只认已注册四大脚本，历史记录无策略时不受影响。 */
+export function isRouteAllowedByPolicy(key: string, settings: Pick<CreationSettings, 'routePolicy'> | undefined): boolean {
+  if (!isPlanningFourOnlyPolicy(settings?.routePolicy)) return true;
+  return key.startsWith('four:') && Boolean(fourScriptOfStructure(key.slice('four:'.length)));
 }
 
 /**
@@ -147,7 +365,8 @@ export function unverifiedPlanOutcome(card: string, known: string): boolean {
 }
 
 function hasPlanHook(value: string): boolean {
-  const hook = value.replace(/^\s*(?:主(?:爆款)?元素|核心元素)\s*[：:|｜]?\s*/, '').trim();
+  // 「主元素是反差……」「主元素：反差」都认；元素名必须是八大爆款元素之一
+  const hook = value.replace(/^\s*(?:主(?:爆款)?元素|核心元素)\s*(?:是|为|用)?\s*[：:|｜]?\s*/, '').trim();
   const element = VIRAL_ELEMENTS.find(e => hook.startsWith(e.name));
   return !!element && !hook.includes('【待确认') && hook.slice(element.name.length).replace(/[^\p{L}\p{N}]/gu, '').length >= 5;
 }

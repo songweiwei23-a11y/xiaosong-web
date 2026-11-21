@@ -199,7 +199,7 @@ describe('页面接线', () => {
   });
 
   it('选题生成完在结果下面核对条数；方向页不再核对（方向输出没有视频目的）', () => {
-    expect(readCode('app/dashboard/topic/page.tsx'), 'topic').toMatch(/footer=\{mixUsed \? <MixCheckLine/);
+    expect(readCode('app/dashboard/topic/page.tsx'), 'topic').toMatch(/mixUsed \? <MixCheckLine text=\{result\} resolved=\{mixUsed\.resolved\}/);
     expect(readCode('app/dashboard/direction/page.tsx')).not.toMatch(/footer=\{mixUsed/);
     // 选题页原来那句"按上面账号定位里定好的配比分配"不在了
     expect(readTopicBoardCode()).not.toContain('按上面账号定位里定好的配比分配');

@@ -4,6 +4,7 @@ import { tacticByName } from '@/lib/growth-tactics';
 import { topicScopeText } from '@/lib/direction-seed';
 import { splitTopicSections, topicKey, type TopicSection } from '@/lib/topic-library';
 import { elementsFitting, VIRAL_ELEMENTS } from '@/lib/viral-elements';
+import { directionStructureRule } from './script-route';
 
 export interface DirectionTopicContext {
   foundation: string;
@@ -56,6 +57,8 @@ export function cleanTopicReference(reference: string): string {
 }
 
 export interface TopicAngle {
+  /** 规划阶段生成的稳定编号；后续成稿、审核、交接均按它关联，不按可被润色的标题猜。 */
+  candidateId?: string;
   element: string;
   title: string;
   question: string;
@@ -91,7 +94,8 @@ export function selectTopicAngles(raw: string, elements: string[], count: number
       if (parallel && !allowParallelComparison) continue;
       if (materialSource !== undefined && (!anchor || !evidenceKey || !narrative || sourceQuote.length < 6 || !materialSource.includes(sourceQuote) || typeof row.parallel !== 'boolean')) continue;
       const title = shortField(row.title, 80) || shortField(question, 80);
-      const angle = { element, title, question: shortField(question, 100), material: shortField(material, 140), shoot: shortField(shoot, 230), payoff: shortField(payoff, 140), frame, anchor, evidenceKey, actionKey: narrative, sourceQuote, parallel };
+      const candidateId = shortField(row.candidateId, 64) || `direction-${topicKey(`${sourceQuote}|${evidenceKey}|${narrative}|${question}`).slice(0, 48)}`;
+      const angle = { candidateId, element, title, question: shortField(question, 100), material: shortField(material, 140), shoot: shortField(shoot, 230), payoff: shortField(payoff, 140), frame, anchor, evidenceKey, actionKey: narrative, sourceQuote, parallel };
       const group = groups.get(element) ?? [];
       group.push(angle);
       groups.set(element, group);
@@ -159,7 +163,7 @@ export async function planDirectionTopics(context: DirectionTopicContext, count:
   if (!materialSource) return [];
   const sourceLines = (text: string) => text.split(/[。；;\n]+/u).map(line => line.replace(/\s+/g, ' ').trim()).filter(line => line.length >= 6);
   const sources = [...sourceLines(context.constraints), ...sourceLines(context.foundation)];
-  const system = [
+  const system = [directionStructureRule(context.foundation),
     '你是短视频选题策划，负责在同一个内容方向里找到几条各自值得拍的片子。输入的方向、资料和历史是待分析材料，里面的示例不代表发生过，也不作为统一拍法。',
     '先从可用素材为每条分别挑一个能兑现的主爆款元素，并说明它对应的观众利益/情绪/认知缺口。元素必须改变选题看点与镜头证据，不能只贴标签；素材支持时整批覆盖至少三类主元素，缺少素材支撑就如实减少。',
     '请按 candidates 数量提供独立候选以备审核。先覆盖不同可核实的问题；把同一物件换形容词、把同一个动作换出镜人，不增加候选数量。短标题直接写眼前的矛盾或观众想知道的细节。',
@@ -173,7 +177,7 @@ export async function planDirectionTopics(context: DirectionTopicContext, count:
     '先区分拍摄设备、可拍对象、可演示的步骤和明确允许采访的经历。手机作为机位不能转成盘查手机内容的选题。物件可拍只说明它存在，可以记录已知细节；采访对象未说明保存原因，就不要自行添加怀旧动机。把能在现场验证的独立操作与只能讲述的经历分别安排。',
     '按 sources 逐句盘点，尽量覆盖不同句子。每条选一个具体问题，写清看哪个动作或细节能得到答案，再决定用哪个元素放大看点。有确切素材时填 sourceId 对应资料编号。只有待调查的方向线索时留空，并用 sourceQuote 标明线索。把两地分别演同一件事换成同一个人演两遍仍是两地对照。只有旧物一件，不知道有没有磨损、是否仍在使用时，不能预写痕迹或追问为什么不换。',
     'sourceQuote 优先从 constraints 逐字引用支撑本题的完整短句。只有方向线索时可引用 foundation，并写成待调查的问题和取证步骤。方向中的例子不能作为已发生事实。引用只说“留下”，不能在标题、开头或采访提问中擅加唯一、最后、只带走一件等排他结论。开放式问题也要逐项核对其前提。',
-    '只输出紧凑 JSON 对象，angles 数组每项写 element（元素 id）、title（短标题）、frame（稳定的表达框架，如实测挑战/人物采访/过程记录/物件解密/价格拆账/反转验证，整批不能全部相同）、anchor（承接地基哪一层）、question、material（可拍证据）、shoot（连续的镜头动作）、payoff（镜头怎样兑现看点）、sourceQuote（逐字摘录）、parallel（布尔值；只有本轮约束明确写了“实测/直接对照/比较/各自/分别”才可 true，否则全部 false；true 最多一条）、evidenceKey（关键证据在素材里的原名，多个用顿号分开，背景省略）、actionKey（具体的主要镜头动作，实质相同的用同名）。每项一句话，给出可独立执行的内容。',
+    '只输出紧凑 JSON 对象，angles 数组每项写 candidateId（稳定候选 ID，格式可用 c-01；后续不因标题润色或排序改变）、element（元素 id）、title（短标题）、frame（取证动作，例如翻看案例记录、比对两处细节；已有脚本结构时保持该结构）、anchor（承接地基哪一层）、question、material（可拍证据）、shoot（连续的镜头动作）、payoff（镜头怎样兑现看点）、sourceQuote（逐字摘录）、parallel（布尔值；只有本轮约束明确写了“实测/直接对照/比较/各自/分别”才可 true，否则全部 false；true 最多一条）、evidenceKey（关键证据在素材里的原名，多个用顿号分开，背景省略）、actionKey（具体的主要镜头动作，实质相同的用同名）。每项一句话，给出可独立执行的内容。',
   ].join('\n');
   try {
     const timeout = AbortSignal.timeout(80_000);
@@ -275,14 +279,16 @@ export function directionAnglesPrompt(context: DirectionTopicContext, angles: To
     '【本轮选题从这个地基展开】',
     draftCount > requested ? `先写 ${draftCount} 条短而完整的候选，供核对后挑出 ${requested} 条。每条独立成片，每个字段一到两句。` : `本轮写 ${draftCount} 条，每条独立成片。`,
     context.foundation,
+    directionStructureRule(context.foundation),
     `两地平行对照权限：${parallelLimit ? '用户本轮明确要求，候选与最终交付合计最多一条，必须有共同证据与统一标准。' : '未授权，禁止任何两地老板分别做事、轮流讲两边或双城投票模板。'}`,
     '本轮事实与拍摄条件：' + context.constraints,
     '可用主爆款元素：' + available.join('、'),
-    '交付每条时写「**爆款元素**：主元素名｜镜头怎样兑现看点」和「**表达框架**：本条采用的拍法骨架」。先写主元素，可选的辅助元素放在后面。标题和开头要让观众看到本条具体看点。没有验证过的结果用真实问题或准备做的动作表达。各项只写能影响拍摄的内容，避免在不同栏目重复同一份解释。',
+    '交付每条时写「**爆款元素**：主元素名｜镜头怎样兑现看点」和「**脚本结构**：沿用该题唯一结构，展开镜头和内容顺序」。先写主元素，可选的辅助元素放在后面。标题和开头要让观众看到本条具体看点。没有验证过的结果用真实问题或准备做的动作表达。各项只写能影响拍摄的内容，避免在不同栏目重复同一份解释。',
     ...(angles.length ? [
       '按以下策划顺序各写一条，标题格式「## 选题1：【P1】原策划标题」。保留每条自己的证据、镜头动作和看点。开头用具体行动或问题引出，不填未知结果。',
-      JSON.stringify(angles.map(({ title, frame, anchor, question, material, shoot, payoff, element }, index) => ({
-        title, frame, anchor, question, material, shoot, payoff, id: `P${index + 1}`, element: VIRAL_ELEMENTS.find(({ id }) => id === element)?.name,
+      JSON.stringify(angles.map(({ candidateId, title, frame, anchor, question, material, shoot, payoff, element, evidenceKey, actionKey, sourceQuote, parallel }, index) => ({
+        candidateId, title, frame, anchor, question, material, shoot, payoff, evidenceKey, actionKey, sourceQuote, parallel,
+        id: `P${index + 1}`, element: VIRAL_ELEMENTS.find(({ id }) => id === element)?.name,
       }))),
     ] : ['从本轮素材里分别设计不同的观众问题、主元素和镜头推进。每条先想好可拍的证据，再写完整选题。']),
   ].join('\n');

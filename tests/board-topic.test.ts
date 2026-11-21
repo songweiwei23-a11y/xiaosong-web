@@ -5,11 +5,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildTopicBoardQuery, extractRelevantPositioningInfo, topicSettingsFromDirection, type TopicBoardInput } from '@/lib/boards/topic-query';
+import { buildTopicBoardQuery, extractRelevantPositioningInfo, topicCreationSettings, topicSettingsFromDirection, type TopicBoardInput } from '@/lib/boards/topic-query';
 import { buildCreationHandoff } from '@/lib/creation-flow';
 import { topicReference } from '@/lib/creation-continuation';
 import { createAssistantTools } from '@/lib/assistant/tools';
 import { runTopicBoard, type TopicInput } from '@/lib/assistant/boards';
+import { topicPreferredTactic } from '@/lib/topic-design';
 import { resolveMix } from '@/lib/content-mix';
 import type { CreatorContext } from '@/lib/creator-context';
 
@@ -97,6 +98,41 @@ describe('选题提示词的共用拼装', () => {
     expect(query).toContain('上一条脚本：今天去菜市场问摊主');
   });
 
+  it('四大脚本案例型方向锁定选题结构，采访仅作为取材动作', () => {
+    const material = [
+      '### 方向1：理发前先看哪一步',
+      '- **视频目的**：流量型',
+      '- **内容类型**：四大脚本·教知识·案例型',
+      '- **爆款地基**：本地第一次烫染的年轻人｜顾客许可的改造前后与发质检查｜反差｜现场解释为什么方案不同',
+      '- **内容方向**：从真实咨询案例解释不同发质为什么不能照搬同一种烫染方案',
+      '- **怎么拍**：先征得同意，再问顾客最担心什么，保留现场原话。',
+    ].join('\n');
+    const incoming = buildCreationHandoff('direction', 'topic', material, {});
+    const reference = topicReference(incoming);
+    const lockedSource = `${material}\n\n${reference}`;
+    const { query } = buildTopicBoardQuery(baseInput({ sourceReference: lockedSource, sourceFrom: incoming.from, incomingSetup: incoming }));
+    expect(query).toContain('理发前先看哪一步 → 四大脚本·教知识·案例型');
+    expect(query).toContain('不能自动变成「36计·街头采访」');
+    expect(query).toContain('逐字填写所承接方向的完整结构名');
+    expect(query).not.toContain('整批无须统一打法或凑两套配比');
+  });
+
+  it('用户本轮显式改路由时，提示词和连续设置都不再保留方向卡的旧结构', () => {
+    const sourceReference = [
+      '### 方向1：案例讲清发质差异',
+      '- **内容类型**：四大脚本·教知识·案例型',
+    ].join('\n');
+    const overridden = topicCreationSettings({
+      keyword1: '', personalRequirement: '', sourceReference,
+      selectedPlatforms: [], selectedTracks: [], selectedContentTypes: [], selectedStyles: [], selectedElements: [], selectedDealReasons: [],
+      topicRole: '流量型', topicCount: 5, tactic: '地域差异', route: '三十六计', routeExplicit: true,
+      autoSettings: { structure: 'case', scriptType: 'teach' }, creatorContext: EMPTY_CTX, directionSeed: true,
+    });
+    expect(overridden.tactic).toBe('地域差异');
+    expect(overridden.structure).toBeUndefined();
+    expect(overridden.scriptType).toBeUndefined();
+  });
+
   it.each(['direction', 'content-plan'])('%s 的方向只带目的和范围，选题按不同问题和素材拓展', (source) => {
     const material = [
       '### 方向1：本地饮食的地域差异',
@@ -113,7 +149,7 @@ describe('选题提示词的共用拼装', () => {
     const incomingSetup = buildCreationHandoff(source, 'topic', material, {});
     const sourceReference = topicReference(incomingSetup);
     const currentSettings = topicSettingsFromDirection({ tactic: '街头采访', openingLine: '南乐XXX，郑州XXX', purpose: '流量型', focusContent: material });
-    expect(currentSettings).toEqual({ purpose: '流量型' });
+    expect(currentSettings).toEqual({ tactic: '街头采访', purpose: '流量型' });
     const input = baseInput({ sourceReference, sourceFrom: incomingSetup.from, incomingSetup, currentSettings });
     const { query } = buildTopicBoardQuery(input);
     expect(query).toContain('观察本地早餐的口味、叫法、做法和购买习惯');
@@ -127,6 +163,7 @@ describe('选题提示词的共用拼装', () => {
     }
     const fromTactic = buildTopicBoardQuery({ ...input, tactic: '地域差异', routeExplicit: true }).query;
     expect(fromTactic).toContain('本轮方向参考：南北/地域差异');
+    expect(fromTactic).not.toContain('方向指定的结构（不得改）');
     expect(fromTactic).toContain('主元素名｜可拍证据与观众看点');
     expect(fromTactic).not.toContain('南方人逛北方澡堂');
     expect(fromTactic).not.toContain('A地的做法 → B地的做法');

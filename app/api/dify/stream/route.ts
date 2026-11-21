@@ -1,8 +1,10 @@
+import { queueGenerationWork } from '@/lib/generation-worker';
 import { generationLane } from '@/lib/generation-lane';
-import { queueGenerationReview } from '@/lib/generation-review-worker';
+import { processGeneration, type ProcessingInput, type ProcessingState } from '@/lib/generation-processing';
 import { streamAcceptedGeneration, UPSTREAM_GENERATION_TIMEOUT_MS } from '@/lib/generation-response';
 import { scopedGenerationTaskType } from '@/lib/generation-scope';
-import { NextRequest } from 'next/server';
+import { reviewSource } from '@/lib/review-verification';
+import type { NextRequest } from 'next/server';
 import { reserveCreation, releaseCreation, recordCreationCompletion, completionUsage, creationRequestFingerprint, type CreationCompletion, type CreationReservation } from '@/lib/creation-quota';
 import { acquireSlot, slotOptionsFromEnv } from '@/lib/generation-slots';
 import { acquireCreationWindow } from '@/lib/creation-window-lock';
@@ -22,13 +24,14 @@ import {
   NO_REPEAT_LIMIT,
   NO_REPEAT_TASKS,
   ISOLATED_TASKS,
+  CURRENT_CREATIVE_TASKS,
   CREATIVE_WINDOW_TASKS,
   wantsNewTopics,
 } from '@/lib/topic-library';
 import { loadLatestTopicCompletion, loadPriorTopicSections } from '@/lib/topic-library-server';
-import { continueTopicPrompt, filterDeliveredTopics, TOPIC_BATCH_MAX } from '@/lib/topic-delivery';
+import { continueTopicPrompt, TOPIC_BATCH_MAX } from '@/lib/topic-delivery';
 import { isTopicDirectionSource } from '@/lib/creation-continuation';
-import { DIRECTION_TOPIC_DELIVERY, directionAnglesPrompt, directionTopicContext, planDirectionTopics } from '@/lib/direction-topic-plan';
+import { DIRECTION_TOPIC_DELIVERY, directionAnglesPrompt, directionTopicContext, explicitParallelComparison, planDirectionTopics } from '@/lib/direction-topic-plan';
 import { industryKeysOf } from '@/lib/viral-elements';
 import { difyErrorCode, difyEventError, friendlyDifyError, isContextOverflowError } from '@/lib/dify-errors';
 import { waitForDifyMessage } from '@/lib/dify-recover';
@@ -39,9 +42,11 @@ import { PROFILE_UUID } from '@/lib/profile-history';
 import { prepareWebSearch } from '@/lib/web-search-quota';
 import { difyWebStatus } from '@/lib/dify-web-status';
 import { mergeCreationSettings, creationSettingsBlock, hasExplicitCreationContext } from '@/lib/creation-settings';
+import { directionRouteCards } from '@/lib/script-route';
+import { DEFAULT_SCRIPT_SHARE, normalizeScriptShare } from '@/lib/tactic-mix';
 import { timeAnchor } from '@/lib/time-anchor';
 import { profileFactsBlock, factGuardTail, userDonts } from '@/lib/fact-guard';
-import { keepStructureBlock } from '@/lib/breakdown-templates';
+import { askDify } from '@/lib/dify-task';
 import { foundationGate, foundationNeedOf } from '@/lib/foundation-gate';
 
 /** 不是生成给用户拿去用的内容：分镜参数推荐只回一段配置，前采提取有自己的规则 */
@@ -134,6 +139,7 @@ export async function POST(req: NextRequest) {
     // 之前只在“已有历史”分支里赋值，导致会话首轮的用户消息永远不入库，
     // 对话记忆无法从第一轮开始累积。
     const originalQuery: string = body.query || '';
+    const videoReport = body.taskType === '拆解爆款' && !!difyImageFiles(body.imageFileIds).files?.length && originalQuery.includes('## 原片分析任务');
 
     /*
      * 这里原来有选题、审稿、分镜、账号定位四套「没传 query 时」的兜底模板，
@@ -166,7 +172,8 @@ export async function POST(req: NextRequest) {
     const sourceFrom = textInput(body.inputs?.sourceFrom);
     const directionReference = isTopicDirectionSource(sourceFrom, sourceReference);
     const requestedTopicTactic = textInput(body.inputs?.tactic) || creationSettings.tactic;
-    const topicTactic = !sourceReference || directionReference ? requestedTopicTactic : undefined;
+    const sourceRoutes = topicTask && directionReference ? directionRouteCards(sourceReference) : [];
+    const topicTactic = sourceRoutes.length ? undefined : (!sourceReference || directionReference ? requestedTopicTactic : undefined);
     /*
      * 前端历史版本曾丢掉 sourceFrom；此时若只靠来源标签，方向请求会静默退回
      * 普通选题链路，既不生成角度策划也不经过方向交付验收。方向正文和已选策略
@@ -458,6 +465,13 @@ export async function POST(req: NextRequest) {
     let completionTerminal: CreationCompletion['terminal'] | undefined;
     let usageMetadata: Record<string,unknown> = {};
     const userId = guard.userId!;
+    const sourceForReview = body.taskType === '审稿优化' ? reviewSource(body) : '';
+    const boundedTask = body.taskType === '标题封面' || body.taskType === '跨行业二创';
+    const needsCheck = !!sourceForReview || boundedTask || topicTask ||
+      (['内容规划', '创作方向'].includes(body.taskType) && !!(body.historyInput?.count || body.inputs?.count));
+    const expectedCount = body.taskType === '标题封面' ? creationSettings.titleCount : body.historyInput?.count ?? body.inputs?.count;
+    // 兼容尚未刷新页面的旧客户端：只认明确带入的主题，不能扫描通用提示词。
+    const boundedIntent = creationSettings.userIntent || creationSettings.topic || '';
     const encoder = new TextEncoder();
 
     const stream = new ReadableStream({
@@ -491,7 +505,7 @@ export async function POST(req: NextRequest) {
         /** 把页面上的全文整篇换成 answer（页面端按 message_replace 整篇替换，见 lib/sse-stream.ts） */
         const showFullText = (answer: string) => {
           shownText = answer;
-          send({ event: 'message_replace', answer, ...(topicTask ? { topic_draft: true } : { conversation_id: capturedConversationId, message_id: capturedMessageId }) });
+          send({ event: 'message_replace', answer, ...(topicTask ? { topic_draft: true } : videoReport ? {} : { conversation_id: capturedConversationId, message_id: capturedMessageId }) });
         };
 
         /*
@@ -567,7 +581,7 @@ export async function POST(req: NextRequest) {
                   send({
                     answer: text,
                     // 草稿可实时看。断线恢复不能直接把 Dify 的未查重原稿当成最终结果。
-                    ...(topicTask ? { topic_draft: true } : {
+                    ...(topicTask ? { topic_draft: true } : videoReport ? {} : {
                       conversation_id: capturedConversationId || data.conversation_id,
                       message_id: capturedMessageId || undefined,
                     }),
@@ -584,8 +598,6 @@ export async function POST(req: NextRequest) {
         };
 
         let draftVersionSaved = false;
-        let reviewRequested = false;
-        let deliveredTopics: ReturnType<typeof filterDeliveredTopics> | null = null;
         try {
           if (webSession.initialEvent) send(webSession.initialEvent);
           if (generationTask) await updateGenerationTask({ taskId: generationTask.id, status: 'generating', stage: 'generate', expectedStatus: 'queued' });
@@ -639,14 +651,14 @@ export async function POST(req: NextRequest) {
           stages.push({ stage: 'generate', ms: Date.now() - generateStart, ok: outcome.kind === 'done' });
           /*
            * 正文写完了（2026-11-03 产品方选 A）：先告诉页面，按钮马上停转；下面的核对、修正照样一道不少，
-           * 正文一旦交付，后台检查只保存结果旁的标注，绝不替换正文。
-           * 所有板块的正文结束后都立即交付；质量检查只在后台记录标注。
+           * 做完有改动会用 message_replace 整篇换掉，最后照常发 message_end。
+           * 审稿这类要校对通过才算数的（needsCheck）不发：没通过时草稿会被清掉，不能先当成写完。
            */
-          // 正文一旦结束便先交付：审核/修复只能后台运行，不能阻塞结果或其它板块。
-          if (outcome.kind === 'done' && fullResponse.trim()) {
+          if (outcome.kind === 'done' && !needsCheck && fullResponse.trim()) {
             send({ event: 'draft_done' });
+            sendProgress('正文已生成，正在保存并核对细节，页面可以继续查看当前结果');
           }
-          // 模型原始输出：后面的整理可能把结构块改坏，拆解要拿它来还原（见 keepStructureBlock）
+          // 模型原始输出供统一后处理链在必要时恢复拆解的结构块。
           const rawResponse = fullResponse;
           if (outcome.kind === 'done' && fullResponse.trim() && (generationTask || (historyDb && durableHistory))) {
             sendProgress('正在保存刚生成的正文，避免页面切换后丢失');
@@ -669,18 +681,49 @@ export async function POST(req: NextRequest) {
             }
             await historySave;
           }
-          // 后台审核不再占用主流：正文、草稿和额度结算优先完成。
-          // 审核任务只会记录对应版本的问题，绝不能改写或清空 fullResponse。
           if (outcome.kind === 'done' && rawResponse.trim()) {
-            deliveredTopics = topicTask ? filterDeliveredTopics(fullResponse, [...(previousTopic?.topics ?? []), ...priorTopics], requestedTopics) : null;
-            if (deliveredTopics) {
-              fullResponse = deliveredTopics.text;
-              if (deliveredTopics.removed) send({ event: 'topic_batch', requested: deliveredTopics.requested, count: deliveredTopics.count, checked: true, removed: deliveredTopics.removed, replaced: 0 });
+            const input: ProcessingInput = {
+              body: { taskType: body.taskType, personalRequirements: body.personalRequirements, reviewMaterial: body.reviewMaterial,
+                inputs: { personalRequirement: body.inputs?.personalRequirement, originContent: body.inputs?.originContent },
+                historyInput: { originContent: body.historyInput?.originContent, count: body.historyInput?.count ?? body.inputs?.count,
+                  contentMix: body.historyInput?.contentMix ?? body.inputs?.contentMix, scriptsShare: body.historyInput?.scriptsShare ?? body.inputs?.scriptsShare,
+                  pickedRoutes: body.historyInput?.pickedRoutes, routeManual: body.historyInput?.routeManual } },
+              userId, profileId, query, searchQuery, creationSettings, expectedCount, boundedIntent,
+              boundedTask, sourceForReview, factMaterial, personaFacts, topicTask, topicPlan, topicContext,
+              priorTopics, previousTopic, requestedTopics, directionSeed, generationConversationId: generationConversationId || '', creativeWindow, rawResponse,
+            };
+            const state: ProcessingState = { fullResponse, capturedConversationId, capturedMessageId, completionTerminal, usageMetadata, outcome, nextStep: 0 };
+            if (generationTask && draftVersionSaved && req.headers.get('x-generation-resume') === '1') {
+              const freeSlot = releaseSlot;
+              const freeWindow = releaseWindow;
+              const release = () => { freeSlot(); freeWindow(); };
+              releaseSlot = () => {};
+              releaseWindow = () => {};
+              try {
+                await queueGenerationWork(generationTask.id, {
+                  input, state, reservation: reservation!, timings: stages,
+                  history: durableHistory && historyDb ? { id: body.historyId, taskType: body.taskType, profileId: historyProfileId,
+                    inputData: body.historyInput && typeof body.historyInput === 'object' ? body.historyInput : {} } : undefined,
+                  conversationScope: creativeWindow ? 'creation' : (!isolated || CURRENT_CREATIVE_TASKS.has(body.taskType)) ? 'shared' : undefined,
+                  telemetry: { main_calls: mainCalls, ...(creativeWindow ? { creation_window: {
+                    mode: windowRestart ? 'recovered' : existingConversationId ? 'continued' : 'started',
+                    restart: windowRestart, same_settings: !windowRestart && continuedWithSameSettings } } : {}) },
+                }, release);
+                sendTask({ event: 'processing_detached', status: 'post_processing', stage: 'worker_ready' });
+              } catch {
+                release();
+                sendTask({ event: 'error', message: '后台交接未确认，草稿已保存，请重新查看任务。' });
+              } finally {
+                clearInterval(heartbeat);
+                if (!clientGone) { try { controller.close(); } catch { /* disconnected */ } }
+              }
+              return;
             }
-            reviewRequested = true;
+            const processed = await processGeneration(input, state, traced, send);
+            ({ fullResponse, capturedConversationId, capturedMessageId, completionTerminal, usageMetadata, outcome } = processed);
           }
           // 失败时保留已经生成的正文：用户可以复制、刷新后从历史恢复，不能因为后处理暂时失败而把整批清空。
-          if (outcome.kind !== 'done' && shownText) {
+          if (outcome.kind !== 'done' && needsCheck && shownText) {
             if (topicTask && fullResponse.trim() && fullResponse !== shownText) showFullText(fullResponse);
             const message = draftVersionSaved
               ? '后续核对暂未完成，已保存草稿，可稍后恢复'
@@ -696,7 +739,7 @@ export async function POST(req: NextRequest) {
           }
           if (outcome.kind === 'error') {
             console.error('Dify 生成失败:', outcome.message.slice(0, 300));
-            if (['审稿校对未完成，请重试','回答在结构标签处中断，请重试','结果未满足本轮数量或事实状态要求，请重试','这次没有生成可交付的新选题，请调整要求后再试','选题核对暂未完成，请重试','选题核对暂未完成，已保留可用草稿','脚本打法配比未达标，已保留草稿，请重试'].includes(outcome.message)) send({ event: 'error', message: outcome.message });
+            if (outcome.message.startsWith('拆片未完成') || ['审稿校对未完成，请重试','回答在结构标签处中断，请重试','结果未满足本轮数量或事实状态要求，请重试','这次没有生成可交付的新选题，请调整要求后再试','选题核对暂未完成，请重试','选题核对暂未完成，已保留可用草稿','脚本打法配比未达标，已保留草稿，请重试'].includes(outcome.message)) send({ event: 'error', message: outcome.message });
             else send({ event: 'error', message: friendlyDifyError(outcome.message), code: difyErrorCode(outcome.message) });
           } else if (outcome.kind === 'broken') {
             console.error('Stream error:', outcome.error);
@@ -726,13 +769,6 @@ export async function POST(req: NextRequest) {
               if (version !== null) {
                 await updateGenerationTask({ taskId: generationTask.id, status: 'completed', stage: 'final_save', completed: true });
                 sendTask({ event: 'final_saved', version, saved: true, stage: 'final_save' });
-                if (reviewRequested) {
-                  void queueGenerationReview({
-                    taskId: generationTask.id, userId, profileId, taskType: body.taskType, version, result: fullResponse, source: factMaterial,
-                    ...(deliveredTopics?.removed ? { initialIssues: [{ kind: 'duplicates', detail: `本次已移除 ${deliveredTopics.removed} 条与历史重复的选题；当前保留 ${deliveredTopics.count}/${deliveredTopics.requested} 条。` }] } : {}),
-                  });
-                  sendTask({ event: 'review_queued', stage: 'background_review', message: '正文已交付，后台正在检查；发现问题会显示在结果旁' });
-                }
               } else {
                 await updateGenerationTask({ taskId: generationTask.id, status: 'partial_saved', stage: 'final_save', errorCode: 'VERSION_SAVE_FAILED', errorMessage: '最终版本暂未同步，草稿仍可使用' });
                 sendTask({ event: 'partial_saved', message: '最终版本暂未同步，草稿仍可使用' });
@@ -752,7 +788,7 @@ export async function POST(req: NextRequest) {
             catch { send({ event: 'quota_warning', message: '内容已生成，额度同步稍有延迟，请保留结果' }); }
             if (creativeWindow && generationConversationId) {
               await saveDifyConversationId(userId, generationConversationId, profileId, body.taskType, 'creation', lane);
-            } else if (!creativeWindow && !isolated && capturedConversationId) {
+            } else if (!creativeWindow && (!isolated || CURRENT_CREATIVE_TASKS.has(body.taskType)) && capturedConversationId) {
               await saveDifyConversationId(userId, capturedConversationId, profileId, body.taskType || '未知');
             }
             // 窗口先存下来，收到完成事件后立即再生成也能接上。

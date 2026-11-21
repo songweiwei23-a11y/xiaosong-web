@@ -51,7 +51,8 @@ describe('P1 方向只给种子：范围和切入角度，不给人群、讲法�
     expect(seed).not.toContain('讲法');
     expect(seed).not.toContain('第一秒');
     expect(seed).not.toContain('★');
-    expect(seed).not.toContain('对比改造');
+    // 精确承载结构是方向→选题→脚本的契约，必须随方向种子保留。
+    expect(seed).toContain('指定脚本结构（不能改）：第19计 对比改造');
   });
   it('选题拿到的参考原文是种子，不是整段方向', () => {
     const ref = topicReference({ sourceContent: DIRECTION, originContent: DIRECTION, settings: {} });

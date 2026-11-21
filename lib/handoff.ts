@@ -15,6 +15,7 @@
 import { splitTopicSections } from "./topic-library";
 import { getActiveProfileId } from './active-profile';
 import type { CreationSettings } from './creation-settings';
+import type { TopicQualityContract } from './topic-quality';
 
 const KEY = "xiaosong-handoff";
 
@@ -40,6 +41,16 @@ export interface HandoffPayload {
   topicOptions?: string[];
   /** 补充说明 */
   note?: string;
+  /** 选中的单条选题的可拍证据、动作和事实边界；脚本生成必须保留。 */
+  topicQuality?: TopicQualityContract;
+  /** 稳定选题实例标识；迁移未启用时可为空，不能退回标题猜测。 */
+  topicInstanceId?: string;
+  /** 整批候选的稳定质量契约映射，脚本页挑选时用于精确关联。 */
+  topicQualities?: Record<string, TopicQualityContract>;
+  /** 批次候选 ID → 数据库 UUID，供反馈 API 安全验证。 */
+  topicInstanceIds?: Record<string, string>;
+  /** 所属的选题批次，用于在脚本页按权限解析逐题实例。 */
+  topicHistoryId?: string;
   /**
    * 所属作品。带着它，下一个环节生成出来的内容才会挂到同一条内容下，
    * 而不是变成又一条互不相干的零散记录。

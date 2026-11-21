@@ -11,7 +11,7 @@ import { getRelevantExample } from '@/lib/quality-checker';
 import { AI_SCRIPT_LENGTH_RULE, AI_SCRIPT_TARGET_TEXT, EXAMPLE_LENGTH_NOTE, scriptLengthRule } from '@/lib/ai-recommend';
 import { tacticBrief, tacticsBlockedBy } from '@/lib/growth-standards';
 import { AUTO_TACTIC, ROUTES_GUIDE, tacticIndex } from '@/lib/creative-routes';
-import { fourScriptOfStructure } from '@/lib/creation-settings';
+import { fourScriptOfStructure, isPlanningFourOnlyPolicy } from '@/lib/creation-settings';
 import { dealReasonsForPurpose, roleBrief, type ContentRole } from '@/lib/content-roles';
 import { formatTreeBlock, purposeOf, structureIdOfFourName, treeNodeOfScriptInputs, treeNodeOfTopicBody } from '@/lib/creation-tree';
 import { SCRIPT_STRUCTURE_NAMES } from '@/lib/tactic-mix';
@@ -265,8 +265,11 @@ export function buildScriptBoardQuery(input: ScriptBoardInput): string {
     focusContent, currentSettings,
   } = input;
   // 选题写了这一条用什么结构，就以它为准（2026-10-30）：正文里有这一条的契约，结构、目的、任务、元素都从它来
-  const topicNode = treeNodeOfTopicBody(originContent ?? '', topic);
-  const tactic = topicNode?.bigType === '36计' ? topicNode.structure.replace(/^36计·第\d+计\s*/, '') : tacticIn;
+  const parsedNode = treeNodeOfTopicBody(originContent ?? '', topic);
+  // 新内容规划、创作方向带来的链只用四大脚本：36 计的选题契约和页面残留的计名都不生效。
+  const fourOnly = isPlanningFourOnlyPolicy(currentSettings?.routePolicy);
+  const topicNode = fourOnly && parsedNode?.bigType === '36计' ? null : parsedNode;
+  const tactic = fourOnly || topicNode?.bigType === '四大脚本' ? AUTO_TACTIC : topicNode?.bigType === '36计' ? topicNode.structure.replace(/^36计·第\d+计\s*/, '') : tacticIn;
   const topicFourId = topicNode?.bigType === '四大脚本' ? structureIdOfFourName(topicNode.structure) : undefined;
   // 两派只选一派（2026-10-30，见 lib/script-route）：选了 36 计，就不再带四大脚本结构
   const scriptStructure = tactic && tactic !== AUTO_TACTIC ? 'auto' : (topicFourId ?? rawScriptStructure);
@@ -397,7 +400,7 @@ ${getRelevantExample(scriptType, durationForCalc, scriptStructure)}
        */
       const fourKind = ({ teach: '教知识', show: '晒过程', discuss: '聊观点', story: '讲故事' } as Record<string, string>)[scriptType] ?? '';
       const kindStructures = SCRIPT_STRUCTURE_NAMES.filter((n) => n.startsWith(`${fourKind}·`));
-      const scriptTypeGuide = fourKind
+      const scriptTypeGuide = fourScriptOfStructure(scriptStructure) ? `沿用指定结构「${fourScriptOfStructure(scriptStructure)!.name}」，按本次时长安排该结构的每一步。` : fourKind
         ? `用户选的是四大脚本·${fourKind}：从知识库这一类的结构里挑一个最合适的（${kindStructures.join('、')}），策略卡第一条写「用的脚本：四大脚本·具体结构名」。`
         : formulaSection;
 
@@ -409,7 +412,13 @@ ${getRelevantExample(scriptType, durationForCalc, scriptStructure)}
         [profile?.content_restrictions, profile?.avoid_content].filter(Boolean).join('\n')
       );
       const fourPick = fourScriptOfStructure(scriptStructure);
-      const tacticSection = tactic === AUTO_TACTIC
+      const tacticSection = tactic === AUTO_TACTIC && fourOnly && !fourPick
+        ? `
+## 🎬 只用四大脚本（这条来自只用四大脚本的创作链）
+
+从这些结构里挑一个最贴合本条素材的：${SCRIPT_STRUCTURE_NAMES.join('、')}。策略卡第一条写：**用的脚本：四大脚本·具体结构名**。不得使用 36 计或任何计名；采访、观察、实测只是取证手段。
+`
+        : tactic === AUTO_TACTIC
         ? (fourPick
           ? `
 ## 🎬 本条用四大脚本「${fourPick.name}」，不叠 36 计

@@ -89,21 +89,19 @@ describe('搭配规则文字', () => {
 })
 
 describe('提示词接入', () => {
-  it('创作方向：默认五个分为四加一，显式零全给36计', () => {
-    expect(buildDirectionPrompt({ ...base, scriptsShare: 0 })).toContain('四大脚本 0，36计 5')
-    expect(buildDirectionPrompt(base)).toContain('四大脚本 4，36计 1')
+  // 2026-11-21 产品方：内容规划、创作方向彻底不用 36 计，默认只用四大脚本；旧的比例字段不再生效
+  it('创作方向：不论旧比例字段是多少，都只用四大脚本，没有 36 计配额', () => {
+    for (const p of [buildDirectionPrompt(base), buildDirectionPrompt({ ...base, scriptsShare: 0 }), buildDirectionPrompt({ ...base, scriptsShare: 50 })]) {
+      expect(p).toContain('本链路只允许四大脚本')
+      expect(p).not.toMatch(/36计 \d|36计·第N计|两派只选一派/)
+    }
+    expect(buildDirectionPrompt({ ...base, scriptsShare: 0 })).toBe(buildDirectionPrompt(base))
   })
 
-  it('创作方向：搭配比例进提示词（2026-10-30 产品方要求：规划、方向可自由选 36 计与四大脚本的比例）', () => {
-    const p = buildDirectionPrompt({ ...base, scriptsShare: 50 })
-    expect(p).toContain('大约 50%')
-    expect(p).toContain('两派只选一派，不叠加')
-  })
-
-  it('内容规划：搭配比例进提示词；100 = 全用四大脚本', () => {
-    expect(buildContentPlanPrompt({ ...planBase, scriptsShare: 100 })).not.toBe(buildContentPlanPrompt(planBase))
-    expect(buildContentPlanPrompt({ ...planBase, scriptsShare: 100 })).toContain('全部的内容类型写四大脚本的结构名')
-    expect(buildContentPlanPrompt({ ...planBase, scriptsShare: 0 })).toContain('四大脚本 0，36计 8')
+  it('内容规划：不论旧比例字段是多少，都只用四大脚本', () => {
+    expect(buildContentPlanPrompt({ ...planBase, scriptsShare: 0 })).toBe(buildContentPlanPrompt(planBase))
+    expect(buildContentPlanPrompt(planBase)).toContain('本链路只允许四大脚本')
+    expect(buildContentPlanPrompt(planBase)).not.toMatch(/36计 \d|36计·第N计/)
   })
 })
 
@@ -133,9 +131,9 @@ describe('页面接入', () => {
     expect(planRouteIssue(repeats, 3, 0, false)).toContain('全部沿用同一计');
     expect(planRouteIssue(repeats, 3, 0, false, ['tactic:南北/地域差异'])).toBe('');
   });
-  it('地理差异不是默认主打法，默认比例规则要求四大脚本配爆款元素', () => {
+  it('地理差异不是默认主打法，方向卡要求四大脚本配爆款元素', () => {
     const prompt = buildDirectionPrompt(base)
-    expect(prompt).toContain('四大脚本 4，36计 1')
+    expect(prompt).not.toContain('南北/地域差异')
     expect(prompt).toContain('爆款元素')
     expect(prompt).not.toContain('流量型那一行只写流量打法')
   })
@@ -157,14 +155,12 @@ describe('页面接入', () => {
     expect(planRouteIssue(cards, 3, 100, false)).not.toBe('');
     expect(planRouteIssue(cards, 3, 0, false, ['tactic:街头采访'])).not.toBe('');
   })
-  it('创作方向页和内容规划页都放「脚本打法」区（开关 + 比例或手选），并把两个字段传给提示词', () => {
+  it('创作方向页和内容规划页不再放 36 计比例或手选，新请求写入四大脚本专用策略', () => {
     for (const page of ['app/dashboard/direction/page.tsx', 'app/dashboard/content-plan/page.tsx']) {
       const src = read(page)
-      expect(src, page).toMatch(/<ScriptRouteSection/)
-      expect(src, page).toMatch(/routeManual/)
+      expect(src, page).not.toMatch(/<ScriptRouteSection|routeManual|scriptsShare|pickedRoutes/)
+      expect(src, page).toMatch(/planningFourOnlyPolicy\(/)
     }
-    expect(read('app/dashboard/direction/page.tsx')).toMatch(/scriptsShare: routeManual \? 0 : scriptsShare,\n\s+pickedRoutes: routeManual \? pickedRoutes : \[\],/)
-    expect(read('app/dashboard/content-plan/page.tsx')).toMatch(/resolved: resolvedMix, scriptsShare: routeManual \? 0 : scriptsShare, pickedRoutes: routeManual \? pickedRoutes : \[\],/)
   })
 
   it('搭配条组件只在人设、变现上生效，流量型写明不动', () => {

@@ -120,7 +120,7 @@ describe('流式接口：报错要说出来，不能一声不吭', () => {
       taskType: '创作方向', profileId: 'p1', query: '出一个方向', historyInput: { count: 1, scriptsShare: 100, routeManual: false },
     }) }) as any);
     expect(await readDifyStream(res)).toContain('跟随第一次到店的步行路线');
-    expect(difyCalls.some(call => call.body.query.includes('校正刚才的完整方案') && call.body.conversation_id === 'c1')).toBe(true);
+    expect(difyCalls.some(call => call.body.query.includes('完整修正版') && call.body.conversation_id === 'c1')).toBe(true);
     expect(recordCreationCompletion).toHaveBeenCalled();
   });
   it('恢复协议先发任务，模型完成后再发草稿保存状态', async () => {
@@ -220,7 +220,7 @@ describe('流式接口：报错要说出来，不能一声不吭', () => {
     const done = ev({ event: 'message_end', conversation_id: 'c1', message_id: 'm1' });
     mockDify(difyStream([msg('第一批选题'), done]), difyStream([msg('接着写脚本'), done]));
     expect(await readDifyStream(await call('选题策划'))).toBe('第一批选题');
-    expect(saveDifyConversationId).toHaveBeenCalledWith('u1', 'c1', 'p1', '选题策划', 'creation');
+    expect(saveDifyConversationId).toHaveBeenCalledWith('u1', 'c1', 'p1', '选题策划', 'creation', 'topic');
 
     const response = await POST(new Request('http://x/api/dify/stream', {
       method: 'POST',
@@ -231,10 +231,10 @@ describe('流式接口：报错要说出来，不能一声不吭', () => {
     expect(difyCalls[1].body.conversation_id).toBe('c1');
     expect(difyCalls[1].body.query).toContain('已选主题');
     expect(difyCalls[1].body.query).toContain('不要只换标题、词语或顺序');
-    expect(getDifyConversationId).toHaveBeenCalledWith('u1', 'p1', 'creation');
+    expect(getDifyConversationId).toHaveBeenCalledWith('u1', 'p1', 'creation', 'script');
   });
 
-  it('方向选题续接原会话，并按本轮地基约束审核流式草稿', async () => {
+  it('方向选题续接原会话，流式草稿原样交付并保留地基约束', async () => {
     vi.stubEnv('ASSISTANT_API_KEY', '');
     vi.mocked(getDifyConversationId).mockResolvedValueOnce('old-direction-window');
     const raw = '## 选题1：翻旧招牌背面的街名\n**爆款元素**：怀旧｜翻转旧招牌逐字拍清街名\n\n## 选题2：预约本怎么记\n**爆款元素**：人群｜手部跟拍店主填写一笔预约\n\n## 选题3：旧照片里留下什么\n**爆款元素**：奇葩｜放大开店照片逐处看门口细节';
@@ -251,17 +251,17 @@ describe('流式接口：报错要说出来，不能一声不吭', () => {
       }),
     }) as any);
     const onChunk = vi.fn();
-    await expect(readDifyStream(response, { onChunk })).rejects.toThrow('选题核对暂未完成，已保留可用草稿');
+    await expect(readDifyStream(response, { onChunk })).resolves.toContain('翻旧招牌背面的街名');
     expect(onChunk).toHaveBeenCalledWith(expect.any(String), expect.stringContaining('翻旧招牌背面的街名'));
-    // The fallback leaves the draft visible and never bills it as an audited final delivery.
     expect(difyCalls[0].body.conversation_id).toBe('old-direction-window');
     expect(difyCalls[0].body.query).toContain('未授权，禁止任何两地老板分别做事');
     expect(difyCalls[0].body.query).toContain('不同主元素要对应不同看点、证据与镜头动作');
-    expect(recordCreationCompletion).not.toHaveBeenCalled();
-    expect(incrementUsageServer).not.toHaveBeenCalled();
+    // 质量状态不会拦截或改写用户已经看到的正文，仍按成功生成结算。
+    expect(recordCreationCompletion).toHaveBeenCalled();
+    expect(incrementUsageServer).toHaveBeenCalledTimes(1);
   });
 
-  it('选题先流出草稿，历史撞题没有进入最终正文和完成记录', async () => {
+  it('选题先流出草稿，历史撞题仅标注质量状态，不删除用户正文', async () => {
     vi.stubEnv('ASSISTANT_API_KEY', '');
     vi.mocked(loadPriorTopicSections).mockResolvedValueOnce([]).mockResolvedValueOnce([{ title: '柜门开合测试', body: '展示铰链开合' }]);
     const raw = '## 选题1：柜门开合测试\n展示铰链开合\n\n## 选题2：抽屉满载对比\n对比不同承重时的抽拉动作';
@@ -274,10 +274,10 @@ describe('流式接口：报错要说出来，不能一声不吭', () => {
     const onTopicBatch = vi.fn();
     const result = await readDifyStream(response, { onChunk, onTopicBatch });
     expect(onChunk.mock.calls[0][1]).toContain('柜门开合测试');
-    expect(onTopicBatch).toHaveBeenCalledWith(expect.objectContaining({ count: 1 }));
+    expect(onTopicBatch).toHaveBeenCalledWith(expect.objectContaining({ count: 2, requested: 1, removed: 0 }));
     expect(result).toContain('抽屉满载对比');
-    expect(result).not.toContain('柜门开合测试');
-    expect(recordCreationCompletion).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ result: expect.stringContaining('抽屉满载对比') }), '选题策划');
+    expect(result).toContain('柜门开合测试');
+    expect(recordCreationCompletion).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ result: expect.stringContaining('柜门开合测试') }), '选题策划');
     expect(incrementUsageServer).toHaveBeenCalledTimes(1);
   });
 
@@ -338,7 +338,7 @@ describe('流式接口：报错要说出来，不能一声不吭', () => {
     expect(difyCalls[1].body.inputs.query).toBe(difyCalls[1].body.query);
   });
 
-  it('补写撞题也接着本轮 Dify 对话，不开新对话或另扣一次', async () => {
+  it('服务端不因历史撞题静默重写或额外调用模型，页面负责补齐不足条数', async () => {
     vi.stubEnv('ASSISTANT_API_KEY', '');
     vi.mocked(getDifyConversationId).mockResolvedValueOnce(null);
     const repeated = { title: '柜门开合测试', body: '拍铰链调节前后的门缝' };
@@ -352,10 +352,8 @@ describe('流式接口：报错要说出来，不能一声不吭', () => {
       body: JSON.stringify({ taskType: '选题策划', query: '原始选题表单', profileId: 'p1', inputs: { topicCount: 2 } }),
     }) as any);
     expect(await readDifyStream(res)).toContain('抽屉满载对比');
-    expect(difyCalls).toHaveLength(2);
-    expect(difyCalls[1].body.conversation_id).toBe('c1');
-    expect(difyCalls[1].body.query).toContain('只补写 1 条');
-    expect(difyCalls[1].body.query).not.toContain('原始选题表单');
+    expect(difyCalls).toHaveLength(1);
+    expect(difyCalls[0].body.query).toContain('原始选题表单');
     expect(incrementUsageServer).toHaveBeenCalledTimes(1);
   });
 });
@@ -386,7 +384,7 @@ describe('流式接口：和 Dify 之间断了，把全文取回来', () => {
     await reader.read();
     await reader.cancel();
     await vi.waitFor(() => expect(incrementUsageServer).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(saveDifyConversationId).toHaveBeenCalledWith('u1', 'c1', 'p1', '脚本生成', 'creation'));
+    await vi.waitFor(() => expect(saveDifyConversationId).toHaveBeenCalledWith('u1', 'c1', 'p1', '脚本生成', 'creation', 'script'));
   });
 
   it('响应头关掉 Nginx 缓冲，按事件流下发', async () => {
@@ -545,6 +543,11 @@ describe('追问接口也不再吞报错', () => {
     expect(chat).toMatch(/JSON\.stringify\(\{ event: 'error', message: friendlyDifyError\(failure\) \}\)/);
   });
 
+
+  it('新选题上游报错时保留已有草稿，不发送空替换事件', () => {
+    expect(chat).not.toMatch(/sendEvent\(\{ event: 'message_replace', answer: '', topic_draft: true \}\)/);
+    expect(chat).toMatch(/if \(askingNewTopics && answerText\.trim\(\)\) \{\s*await checkpointDraft\(true\);\s*await checkpointPromise;\s*sendEvent\(\{ event: 'partial_saved'/);
+  });
 
   it('关掉 Nginx 缓冲', () => {
     expect(chat).toMatch(/'X-Accel-Buffering': 'no'/);

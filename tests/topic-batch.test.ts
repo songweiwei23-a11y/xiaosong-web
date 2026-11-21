@@ -26,10 +26,11 @@ describe('条数够就不补写', () => {
 });
 
 describe('条数不够补写一次', () => {
-  it('补写后条数更多，就用补写的那批', async () => {
-    const again = vi.fn(async () => topics(6));
-    const out = await completeBatch(topics(4), 6, again);
-    expect(again).toHaveBeenCalledTimes(1);
+  it('补写后保留第一批，只追加新条目到所需数量', async () => {
+    const first = topics(4);
+    const out = await completeBatch(first, 6, async () => topics(6).replace('第1条的标题', '补写第1条').replace('第2条的标题', '补写第2条').replace('第3条的标题', '补写第3条').replace('第4条的标题', '补写第4条'));
+    expect(out).toContain('第1条的标题');
+    expect(out).toContain('补写第1条');
     expect(countTopicsIn(out)).toBe(6);
   });
 

@@ -44,20 +44,23 @@ describe('从别的板块带过来时，脚本类型、结构、拍法认得出�
     expect(settingsFromText('- **内容类型**：聊观点·论证型')).toMatchObject({ scriptType: 'discuss', structure: 'argue' });
   });
 
-  it('内容类型写 36 计、讲法写四大脚本的类型：计名、脚本类型都带过来，结构不瞎猜', () => {
+  it('旧稿同时写 36 计与讲法时，读取时只保留 36 计，不能把两派交接给下游', () => {
     const body = [
       '### 方向1：一个让人一看就懂的名字',
       '- **视频目的**：人设型 — 讲经历',
       '- **内容类型**：36计·第1计 反向操作',
       '- **讲法**：晒过程——先说明本次实际预算，再选衣、试穿、逐件列价。',
     ].join('\n');
-    expect(settingsFromText(body)).toMatchObject({ tactic: '反向操作', scriptType: 'show' });
+    expect(settingsFromText(body)).toMatchObject({ tactic: '反向操作' });
+    expect(settingsFromText(body).scriptType).toBeUndefined();
     expect(settingsFromText(body).structure).toBeUndefined();
   });
 
-  it('讲法写了完整的四大脚本名字，结构也带过来', () => {
+  it('旧稿同时写 36 计与完整四大脚本结构时，读取时只保留 36 计', () => {
     const body = '- **内容类型**：36计·第7计 一句话设定故事感\n- **讲法**：教知识·解题型——从一个具体难题切入。';
-    expect(settingsFromText(body)).toMatchObject({ tactic: '一句话设定故事感', scriptType: 'teach', structure: 'problem' });
+    expect(settingsFromText(body)).toMatchObject({ tactic: '一句话设定故事感' });
+    expect(settingsFromText(body).scriptType).toBeUndefined();
+    expect(settingsFromText(body).structure).toBeUndefined();
   });
 
   it('内容类型写的是四大脚本时，不会误认成 36 计', () => {
@@ -66,7 +69,7 @@ describe('从别的板块带过来时，脚本类型、结构、拍法认得出�
     expect(s.tactic).toBeUndefined();
   });
 
-  it('跳转时（创作方向的整条）计名、类型、结构一起进到脚本设置里', () => {
+  it('跳转时 36 计不会携带旧四大脚本类型或结构', () => {
     const block = [
       '### 方向2：门店试穿过程',
       '- **视频目的**：变现型',
@@ -74,7 +77,9 @@ describe('从别的板块带过来时，脚本类型、结构、拍法认得出�
       '- **讲法**：晒过程——先选衣，再试穿，最后列价。',
     ].join('\n');
     const settings = resolveCreationSettings({ from: '创作方向', sourceContent: block });
-    expect(settings).toMatchObject({ tactic: '情境还原', scriptType: 'show' });
+    expect(settings).toMatchObject({ tactic: '情境还原' });
+    expect(settings.scriptType).toBeUndefined();
+    expect(settings.structure).toBeUndefined();
     expect(GROWTH_TACTICS.some(t => t.name === settings.tactic)).toBe(true);
   });
 });

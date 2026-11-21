@@ -20,12 +20,11 @@ describe('选题从方向落地：保留核心行动而不是强求猎奇', () =
     expect(prompt).not.toContain('真实采访型选题');
     expect(prompt).toContain('八大爆款元素、四大脚本与36计');
   });
-  it('继续街访时只提供对应拍法，明确改拍法或非采访内容不受限', () => {
+  it('采访是取材动作，不会自动推断成街头采访这一计', () => {
     const p = { source: '国庆前后去问每家店老板的真实感受', explicit: false };
-    expect(topicPreferredTactic(p)).toBe('街头采访');
-    expect(topicPreferredTactic({ ...p, direction: '国庆后的县城消费观察' })).toBe('街头采访');
+    expect(topicPreferredTactic(p)).toBeUndefined();
+    expect(topicPreferredTactic({ ...p, direction: '国庆后的县城消费观察' })).toBeUndefined();
     expect(topicPreferredTactic({ ...p, explicit: true })).toBeUndefined();
-    expect(topicPreferredTactic({ ...p, direction: '不要采访，用店内样柜演示' })).toBeUndefined();
     expect(topicPreferredTactic({ source: '店内衣柜开合空间测量演示', explicit: false })).toBeUndefined();
   });
   it('采访开头不能提前报告未获得的发现，最后仍核对核心问题', () => {

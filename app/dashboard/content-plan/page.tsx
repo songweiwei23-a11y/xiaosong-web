@@ -11,8 +11,7 @@ import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
 import { HistoryPanel, type HistoryItem } from "@/components/workspace/HistoryPanel";
 import { ContentMixBar } from "@/components/workspace/ContentMix";
-import { ScriptRouteSection } from "@/components/workspace/ScriptRouteSection";
-import { DEFAULT_SCRIPT_SHARE, normalizeScriptShare } from "@/lib/tactic-mix";
+import { planningFourOnlyPolicy, settingsForResult } from "@/lib/creation-settings";
 import { notify } from "@/components/ui/feedback";
 import { useGenerationPage } from "@/hooks/useGenerationPage";
 import { useRestoreLastResult } from "@/hooks/useRestoreLastResult";
@@ -72,11 +71,8 @@ export default function ContentPlanPage() {
   const [industry, setIndustry] = useState("");
   const [mixOverride, setMixOverride] = useState<MixSetting | null>(null);
   const [planUsed, setPlanUsed] = useState<{ resolved: ResolvedMix; count: number } | null>(null);
-  // 36 计与四大脚本的搭配比例（lib/tactic-mix）：0 = 全用 36 计，和以前一样
-  const [scriptsShare, setScriptsShare] = useState(DEFAULT_SCRIPT_SHARE);
-  // 自己选脚本结构（开关）：打开就只用手选的打法，不按比例（两派只选一派，见 lib/script-route）
-  const [routeManual, setRouteManual] = useState(false);
-  const [pickedRoutes, setPickedRoutes] = useState<string[]>([]);
+  // 新内容规划只用四大脚本（2026-11-21 产品方）：策略随设置一路带到创作方向、选题、脚本、分镜。
+  const planSettings = { routePolicy: planningFourOnlyPolicy('content-plan') };
   const goalText = [focus.map((id) => PLAN_FOCUS.find((f) => f.id === id)?.label).join("、"), events, notes].filter(Boolean).join("；");
   const resolvedMix = resolveMix(profile, mixOverride, goalText);
 
@@ -115,12 +111,8 @@ export default function ContentPlanPage() {
     if (!countTouched) setCount(suggestMonthCount(id));
   };
 
-  const restoreHistory = (item: HistoryItem, automatic = false) => {
+  const restoreHistory = (item: HistoryItem) => {
     const d = (item.input_data ?? {}) as Record<string, unknown>;
-    const legacyDefault = automatic && d.routeManual === undefined && d.scriptsShare === 0;
-    setScriptsShare(typeof d.scriptsShare === 'number' && !legacyDefault ? normalizeScriptShare(d.scriptsShare) : DEFAULT_SCRIPT_SHARE);
-    setRouteManual(d.routeManual === true);
-    setPickedRoutes(Array.isArray(d.pickedRoutes) ? d.pickedRoutes.filter((v): v is string => typeof v === 'string') : []);
     setResult(item.result);
     if (typeof d.lastMonth === "string" && LAST_MONTH_OPTIONS.some((o) => o.id === d.lastMonth)) setLastMonth(d.lastMonth as LastMonthId);
     if (typeof d.count === "number" && d.count > 0) { setCount(d.count); setCountTouched(true); }
@@ -136,13 +128,12 @@ export default function ContentPlanPage() {
   useEffect(() => {
     if (!resultScope || !lastResult || !history[0] || restoredScope.current === resultScope) return;
     restoredScope.current = resultScope;
-    if (!running && (!result || result === lastResult)) restoreHistory(history[0], true);
+    if (!running && (!result || result === lastResult)) restoreHistory(history[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resultScope, lastResult, history, running, result]);
   useRestoreLastResult(lastResult, setResult, resultScope);
 
   const start = async () => {
-    if (routeManual && !pickedRoutes.length) { notify("请先选择要用的脚本结构", "error"); return; }
     if (running) return;
     if (finishing) { notify("上一份还在核对润色，几秒后再点"); return; }
     if (ctxLoading) { notify("正在读取当前档案，稍等一秒再点"); return; }
@@ -155,12 +146,12 @@ export default function ContentPlanPage() {
     if (!isCurrent()) { setRunning(false); return; }
     if (left !== null && left <= 0) { openUpgrade("direction"); setRunning(false); return; }
     setResult("");
-    const historyInput = { lastMonth, recordedLastMonth: recorded, count, focus, events, notes, mixOverride, month: monthLabel(), profileId: profile?.id ?? null, profileName: profile?.profile_name ?? null, contentMix: resolvedMix.mix, routeManual, pickedRoutes, scriptsShare };
+    const historyInput = { lastMonth, recordedLastMonth: recorded, count, focus, events, notes, mixOverride, month: monthLabel(), profileId: profile?.id ?? null, profileName: profile?.profile_name ?? null, contentMix: resolvedMix.mix, routePolicy: planSettings.routePolicy, creationSettings: planSettings };
     try {
       const historyId = createHistoryId();
       const requestId = createHistoryId();
       const query = buildContentPlanPrompt({
-        lastMonth, recordedLastMonth: recorded, count, focus, events, notes, resolved: resolvedMix, scriptsShare: routeManual ? 0 : scriptsShare, pickedRoutes: routeManual ? pickedRoutes : [],
+        lastMonth, recordedLastMonth: recorded, count, focus, events, notes, resolved: resolvedMix,
         profileSummary: profile ? buildProfileSummary(profile) : undefined,
         // 和创作方向读同一份账号记忆：简报、成交理由、禁忌、发布后的数据
         contextBlock: buildContextBlock(context, "direction"),
@@ -171,7 +162,7 @@ export default function ContentPlanPage() {
       const res = await fetchGeneration("/api/dify/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId, taskType: CONTENT_PLAN_TASK_TYPE, query, profileId: profile ? (profile.id as string) : null, historyId, historyInput, historyOwnerId, creationSettings: userIntent ? { userIntent, notes } : {} }),
+        body: JSON.stringify({ requestId, taskType: CONTENT_PLAN_TASK_TYPE, query, profileId: profile ? (profile.id as string) : null, historyId, historyInput, historyOwnerId, creationSettings: userIntent ? { ...planSettings, userIntent, notes } : planSettings }),
       });
       if (!res.ok) await throwApiError(res, "生成失败");
       const full = await readDifyStream(res, {
@@ -193,6 +184,8 @@ export default function ContentPlanPage() {
     }
   };
 
+  // 只有带策略的新规划才把四大脚本专用标记交给下一页；旧规划照旧，不被改写。
+  const planFlowPolicy = settingsForResult(result, history, planSettings).routePolicy;
   const toggleFocus = (id: string) => setFocus((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]));
 
   return (
@@ -235,9 +228,7 @@ export default function ContentPlanPage() {
             <Field label="怎么配比" stacked hint="条数按配比分到流量型、人设型、变现型">
               <ContentMixBar className="mt-1" profile={profile} override={mixOverride} onOverride={setMixOverride} count={count} goal={goalText} />
             </Field>
-            <Field label="脚本打法（两派只选一派）" stacked hint="36 计管怎么拍，四大脚本管怎么讲；一条内容只用一派">
-              <ScriptRouteSection count={count} monthly manual={routeManual} onManual={setRouteManual} share={scriptsShare} onShare={setScriptsShare} picked={pickedRoutes} onPicked={setPickedRoutes} />
-            </Field>
+            <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted-foreground">脚本结构只用四大脚本：先按人货场、人群、目的和写作对象把方向拉开，再给每个方向配一个结构，后面的选题、脚本、分镜沿用到底。</p>
           </CollapsibleSection>
 
           <CollapsibleSection title="3. 这个月的重点（选填）" defaultOpen={false}>
@@ -285,7 +276,7 @@ export default function ContentPlanPage() {
         finishing={finishing}
         title={`${monthLabel()}内容规划`}
         continueTask={CONTENT_PLAN_TASK_TYPE}
-        flowContext={{ from: "内容规划" }}
+        flowContext={{ from: "内容规划", ...(planFlowPolicy ? { settings: { routePolicy: planFlowPolicy } } : {}) }}
         showStats={false}
         emptyIcon={CalendarRange}
         emptyTitle="先定这个月拍什么类型、往哪几个方向，再去出选题"

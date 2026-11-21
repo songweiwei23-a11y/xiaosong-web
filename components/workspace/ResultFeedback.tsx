@@ -6,6 +6,7 @@ import { notify } from "@/components/ui/feedback";
 import { postSafely } from "@/lib/safe-post";
 import { FEEDBACK_REASONS, FEEDBACK_EXCERPT_MAX, type FeedbackReason } from "@/lib/result-feedback";
 import { getActiveProfileId } from "@/lib/active-profile";
+import type { TopicQualityContract } from '@/lib/topic-quality';
 
 type Phase = "ask" | "down" | "sent";
 
@@ -13,9 +14,28 @@ type Phase = "ask" | "down" | "sent";
  * 每条结果底下的「有用 / 没用」。调用方给它的 key 绑定结果，换了结果就重新开始。
  * excerpt 是这条结果的正文：带上它，「没用」的写法才能被偏好学习看到（学不到内容，只学写法）。
  */
-export function ResultFeedback({ board, excerpt }: { board: string; excerpt?: string }) {
+export function ResultFeedback({ board, excerpt, topicInstanceId, topicHistoryId, topicInstanceIds, topicQuality, workId, historyId, generationTaskId, resultVersion }: {
+  board: string;
+  excerpt?: string;
+  topicInstanceId?: string;
+  topicHistoryId?: string;
+  topicInstanceIds?: Record<string, string>;
+  topicQuality?: TopicQualityContract;
+  workId?: string;
+  historyId?: string;
+  generationTaskId?: string;
+  resultVersion?: number;
+}) {
   const [phase, setPhase] = useState<Phase>("ask");
   const [busy, setBusy] = useState(false);
+  const [eventId, setEventId] = useState('');
+
+  const event = () => {
+    if (eventId) return eventId;
+    const next = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : '';
+    setEventId(next);
+    return next;
+  };
 
   const send = async (rating: 1 | -1, reason: FeedbackReason | null) => {
     if (busy) return;
@@ -30,6 +50,13 @@ export function ResultFeedback({ board, excerpt }: { board: string; excerpt?: st
           reason,
           profileId: getActiveProfileId(),
           excerpt: excerpt ? excerpt.slice(0, FEEDBACK_EXCERPT_MAX) : null,
+          topicInstanceId: topicInstanceId || (topicQuality?.title ? topicInstanceIds?.[topicQuality.title] : null) || null,
+          topicHistoryId: topicHistoryId || null,
+          workId: workId || null,
+          historyId: historyId || null,
+          generationTaskId: generationTaskId || null,
+          resultVersion: resultVersion || null,
+          eventId: event(),
         }),
       });
       if (!res.ok) {

@@ -1,4 +1,4 @@
-param([switch]$Yes)
+﻿param([switch]$Yes)
 
 $ErrorActionPreference = "Stop"
 $server = "ubuntu@122.51.234.155"

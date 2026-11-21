@@ -10,20 +10,20 @@
  * lib/creation-items 靠「方向N」认出可勾选的条目，lib/creation-settings 的 settingsFromText 靠这几个标签
  * 把目的、类型、方向、条数带到下一页，下一页自动选好。
  */
+import { DIRECTION_DESIGN_RULE } from './tactic-mix';
 import { CONTENT_ROLE_LIST, type ContentRole } from './content-roles';
 import { formatMix, mixToCounts, type ResolvedMix } from './content-mix';
 import type { Work } from './works';
-import { KEPT_RULES_1021, tacticIndex1021 } from './tool-first-1021';
-import { tacticsBlockedBy } from './creative-routes';
-import { planRouteRule, routeAllocationRule, routeOptions, unverifiedPlanOutcome } from './script-route';
-import { routeCounts, SCRIPT_STRUCTURE_NAMES } from './tactic-mix';
+import { KEPT_RULES_1021 } from './tool-first-1021';
+import { fourOnlyPlanningRouteRule, PLANNING_DIVERGENCE_RULE, PLANNING_ELEMENT_FIELD, PLANNING_MOTHER_FIELDS, routeOptions, unverifiedPlanOutcome } from './script-route';
+import { routeCounts } from './tactic-mix';
 import { VIRAL_ELEMENTS } from './viral-elements';
 
 export const CONTENT_PLAN_TASK_TYPE = '内容规划';
 
 /** 视频目的和内容类型各自分配，以用户的排期设置为准。 */
 export const CONTENT_TYPE_PURPOSE_RULE = '任何脚本结构配上爆款元素都可以服务大流量。各个方向根据账号目标和真实素材分别选择看点。';
-export const CONTENT_TYPE_RULE = `按本轮选择的四大脚本与36计比例规划。${CONTENT_TYPE_PURPOSE_RULE}`;
+export const CONTENT_TYPE_RULE = `全部方向只用四大脚本。${CONTENT_TYPE_PURPOSE_RULE}`;
 
 /** 上个月发了多少条（勾一个区间；代表值用来推荐这个月的条数） */
 export const LAST_MONTH_OPTIONS = [
@@ -85,9 +85,9 @@ export interface ContentPlanInput {
   contextBlock?: string;
   industry?: string;
   today?: Date;
-  /** 36 计与四大脚本的比例（0 = 全用 36 计，100 = 全用四大脚本），见 lib/tactic-mix；手选了打法时不用它 */
+  /** @deprecated 新内容规划固定只用四大脚本，保留字段只为旧调用兼容。 */
   scriptsShare?: number;
-  /** 自己手选的打法（选项 key，见 lib/script-route）：有它就只用选中的，不按比例 */
+  /** @deprecated 新内容规划固定只用四大脚本，保留字段只为旧调用兼容。 */
   pickedRoutes?: string[];
 }
 
@@ -111,28 +111,30 @@ function monthSlots(counts: Record<ContentRole, number>, count: number, scripts:
 }
 
 /** 让同一会话专心策划每个已分配的名额，由程序生成条数、周表及汇总。 */
-export function monthlyRepairPlan(total: number, mix: ResolvedMix['mix'], share: number, picked: string[], query: string) {
+export function monthlyRepairPlan(total: number, mix: ResolvedMix['mix'], share: number, picked: string[], query: string, fourOnly = false) {
   const counts = mixToCounts(mix, total);
   const slots = monthSlots(counts, total, routeCounts(total, share).scripts);
   const allowed = routeOptions().filter(o => !picked.length || picked.includes(o.key));
-  while (slots.length < 15) slots.push({ ...slots[slots.length % Math.min(total, 15)], n: 0 });
+  const base = slots.length;
+  while (slots.length < (fourOnly ? Math.min(15, base + 3) : 15)) slots.push({ ...slots[slots.length % Math.min(total, 15)], n: 0 });
   slots.sort((a, b) => Number(!a.n) - Number(!b.n) || Number(b.family === '四大脚本') - Number(a.family === '四大脚本'));
   const options = slots.map(s => allowed.filter(o => picked.length || (o.school === 'four') === (s.family === '四大脚本')));
   const slotLabel = (i: number) => [i + 1, slots[i].role, picked.length ? '手选' : slots[i].family, slots[i].n + '条'].join(' ');
   const catalog = [...new Set(options.flat().map(o => o.title))].join('、');
   const elements = VIRAL_ELEMENTS.map(e => e.name);
-  const prompt = [
+  const prompt = [DIRECTION_DESIGN_RULE, fourOnly ? PLANNING_DIVERGENCE_RULE : '',
     '请在本会话校正上一次月度内容规划。输出一个 JSON 对象。条数、周表与 Markdown 由程序根据以下固定排期生成。',
     '沿用用户的行业、素材、目标和禁忌。每行独立策划一类可延展的内容。具体拍什么证据、观众为什么关心，要和所选打法一致。不要替尚未开始的采访写答案或把假设写成经营事实。优先让各方向的人、问题、看点和取材方式各有区别。',
-    '每个名额给一张方向卡，形如 {"slot":1,"title":"议题范围","route":"晒过程·事件体验","element":"成本","hook":"观众会关心的具体问题和取证办法","scope":"围绕什么人和问题，可以从哪找素材","why":"和用户目标或资源的联系"}。slot 填名额序号。route 写此名额所属派别的完整结构名或计名。每行 element 只填 ' + elements.join('、') + ' 中的一个。每行都写具体的 hook，包括人设与变现方向。',
+    '每个名额给一张方向卡，形如 {"slot":1,"title":"议题范围","route":"晒过程·事件体验","element":"成本","hook":"观众会关心的具体问题和取证办法","scope":"围绕什么人和问题，可以从哪找素材","why":"和用户目标或资源的联系"' + (fourOnly ? ',"pgp":"人×货×场","moment":"哪类人在什么时刻","writer":"讲给谁听","evidence":"真实证据或待观察/待采访/待实测计划"' : '') + '}。slot 填名额序号。route 写此名额所属派别的完整结构名或计名。每行 element 只填 ' + elements.join('、') + ' 中的一个。每行都写具体的 hook，包括人设与变现方向。',
     '方向要足以延展多条选题。用户没提供的经营结果、人物经历和时间数字留待取材。把可能发生的情况写成要调查的问题。',
     '顶层还要有 strategy（一段简洁的本月思路），avoid（结合用户约束的两三条建议，字符串数组）。不要输出其他文字。',
     '可选完整名称：' + catalog, slots.map((_, i) => slotLabel(i)).join('\n'),
     '用户的档案、目标和本月条件：\n' + query.split('## 📊 内容配比（硬性要求）')[0],
     '本次仅返回 {"strategy":"…","avoid":["…"],"cards":[…]}，共 ' + slots.length + ' 张卡。title、hook、scope、why 各用一句短句，每个字段控制在40字内。直接用给定的英文字段名，按名额顺序填写。',
-  ].join('\n\n');
+  ].filter(Boolean).join('\n\n');
   const plain = (v: unknown) => typeof v === 'string' ? v.replace(/[\r\n]+/g, ' ').trim() : '';
-  type Card = { slot: number; title: string; route: string; element: string; hook: string; scope: string; why: string };
+  type Card = { slot: number; title: string; route: string; element: string; hook: string; scope: string; why: string; pgp?: string; moment?: string; writer?: string; evidence?: string };
+  const mother = (c: Card) => [c.pgp, c.moment, c.writer, c.evidence].map(plain);
   const accepted = new Map<number, Card>();
   let strategy = '';
   let avoid: string[] = [];
@@ -149,7 +151,8 @@ export function monthlyRepairPlan(total: number, mix: ResolvedMix['mix'], share:
         const label = plain(c.route).replace(/^(?:四大脚本|36\s*计)\s*[·：:]\s*/, '');
         const route = options[id - 1].find(o => o.title === label || (o.school === 'tactic' && o.key === 'tactic:' + label));
         if (!route || !elements.includes(c.element) || !plain(c.title) || titles.has(plain(c.title)) || !plain(c.scope) || !plain(c.why) || plain(c.hook).length < 6) continue;
-        if (unverifiedPlanOutcome([c.title, c.hook, c.scope, c.why].join('\n'), query)) continue;
+        if (fourOnly && mother(c).some(v => v.length < 4)) continue;
+        if (unverifiedPlanOutcome([c.title, c.hook, c.scope, c.why, ...(fourOnly ? mother(c) : [])].join('\n'), query)) continue;
         accepted.set(id, { ...c, slot: id, title: plain(c.title), route: route.title });
         titles.add(plain(c.title));
       }
@@ -173,7 +176,10 @@ export function monthlyRepairPlan(total: number, mix: ResolvedMix['mix'], share:
           byRole.set(s.role, names);
         }
         const type = (route.school === 'four' ? '四大脚本·' : '36计·') + route.title;
-        cards.push(['### 方向' + (i + 1) + '：' + plain(c.title), '- **视频目的**：' + s.role, '- **内容类型**：' + type,
+        const [pgp, moment, writer, evidence] = mother(c);
+        cards.push(['### 方向' + (i + 1) + '：' + plain(c.title), '- **视频目的**：' + s.role,
+          ...(fourOnly ? ['- **人货场切点**：' + pgp, '- **目标人群与时刻**：' + moment, '- **写作对象**：' + writer, '- **证据/待取材**：' + evidence] : []),
+          '- **内容类型**：' + type,
           '- **内容方向**：' + plain(c.scope), '- **爆款元素**：' + c.element + '｜' + plain(c.hook),
           '- **本月条数**：' + s.n + ' 条', '- **为什么**：' + plain(c.why), '- **节奏**：' + (assigned.join('、') || '备选，本月先不拍')].join('\n'));
       }
@@ -199,7 +205,7 @@ export function buildContentPlanPrompt(p: ContentPlanInput): string {
   const countLine = CONTENT_ROLE_LIST.filter((r) => counts[r] > 0).map((r) => `${r} ${counts[r]} 条`).join('、');
   const last = LAST_MONTH_OPTIONS.find((o) => o.id === p.lastMonth);
   const focus = p.focus.map((id) => PLAN_FOCUS.find((f) => f.id === id)?.label).filter(Boolean).join('、');
-  const parts: string[] = [];
+  const parts: string[] = [DIRECTION_DESIGN_RULE, PLANNING_DIVERGENCE_RULE];
   parts.push(`【工作任务】给这个账号做 ${month} 的内容规划：这个月一共发 ${p.count} 条，把条数分到几个内容方向上。只规划内容类型、方向和目的，**不出具体选题、不写标题、不写脚本**——具体选题用户勾选方向后去「选题策划」再出。`);
   parts.push(`今天是 ${today.getFullYear()}年${today.getMonth() + 1}月${today.getDate()}日。`);
   if (p.profileSummary) parts.push(`## 这个账号\n${p.profileSummary}`);
@@ -213,15 +219,11 @@ export function buildContentPlanPrompt(p: ContentPlanInput): string {
 这 ${p.count} 条按：**${countLine}**（配比 ${formatMix(p.resolved.mix)}，${p.resolved.label}）。
 - 每个方向只担一个目的；同一目的可以分成几个方向
 - 所有方向的「本月条数」加起来必须正好 ${p.count} 条，每种目的的条数也必须和上面对上`);
-  parts.push(routeAllocationRule(p.count, p.scriptsShare, true, p.pickedRoutes));
-  if (!p.pickedRoutes?.length) {
-    const { scripts } = routeCounts(p.count, p.scriptsShare);
-    // 先分出台数，模型负责每张卡的内容。两个维度的四舍五入不能分别丢掉尾数。
-    const slots = monthSlots(counts, p.count, scripts);
-    parts.push('本月排期表。每一行对应一张方向卡，按行填写目的、派别、本月条数并独立策划，之后的备选统一填0条。\n' +
-      slots.map((s, i) => `方向${i + 1}　${s.role}　${s.family}　${s.n}条`).join('\n'));
-  }
-  if (!p.pickedRoutes?.length && p.scriptsShare !== 100) parts.push(tacticIndex1021({ exclude: tacticsBlockedBy(p.contextBlock), namesOnly: true }));
+  parts.push(fourOnlyPlanningRouteRule());
+  // 先分出台数，模型负责每张卡的内容。全部方向都用四大脚本，结构按每张卡的母题选。
+  const slots = monthSlots(counts, p.count, p.count);
+  parts.push('本月排期表。每一行对应一张方向卡，按行填写目的、本月条数并独立策划，目的和条数照抄这一行、不能自己改；之后最多再写 3 个备选方向，本月条数填 0 条。\n' +
+    slots.map((s, i) => `方向${i + 1}　${s.role}　${s.n}条`).join('\n'));
   parts.push(`## 📤 输出格式（标题和字段名原样保留）
 
 # ${month}内容规划（共 ${p.count} 条）
@@ -237,14 +239,16 @@ export function buildContentPlanPrompt(p: ContentPlanInput): string {
 
 ### 方向1：[方向名，10 个字左右，说的是一类内容，不是一条选题]
 - **视频目的**：流量型 / 人设型 / 变现型 选一个
-- **内容类型**：${planRouteRule({ share: p.scriptsShare, picked: p.pickedRoutes })} 写成「四大脚本·结构名」或「36计·第N计 计名」。四大脚本的结构名只能从这些里选，一字不差：${SCRIPT_STRUCTURE_NAMES.join('、')}
+${PLANNING_MOTHER_FIELDS}
+- **成交理由**：仅变现型填写，写本方向要兑现的真实卖点；流量型、人设型写“不适用”
+- **内容类型**：最后才选，按这个方向的母题挑一个最合适的，写成「四大脚本·结构名」。${fourOnlyPlanningRouteRule()}
 - **内容方向**：一两句话说清一类值得调查的生意问题、涉及的人与可取材的范围。每条的采访安排、镜头顺序、标题和结论留到选题阶段。
-- **爆款元素**：一个元素名及观众会看到的具体内容
+${PLANNING_ELEMENT_FIELD}
 - **本月条数**：N 条
 - **为什么**：一两句，和这个号的档案、数据或这个月的节点挂上
 - **节奏**：放在第几周
 
-（方向一共 15～20 个，按上面的格式依次写 方向2、方向3……一直写到 15～20 个。同一目的可以按不同题材拆成几个方向；本月条数为 0 的方向是备选，节奏写「备选，本月先不拍」）
+（按排期表依次写 方向2、方向3……，排期表每行一张；之后最多再写 3 个备选方向，本月条数写 0 条、节奏写「备选，本月先不拍」。同一目的可以拆成几个方向，但必须是不同的人货场切点，不能是同一件事换说法）
 
 ## 🗓 四周节奏
 | 周 | 发几条 | 来自哪几个方向 |
@@ -253,8 +257,8 @@ export function buildContentPlanPrompt(p: ContentPlanInput): string {
 ## ⚠️ 这个月先别做的
 两三条，说清为什么（结合档案里的禁忌、资源和上个月的数据）。`);
   parts.push(`## 要求
-- 方向必须写满 15～20 个，少于 15 个不算完成；每个方向只写一类内容，不要把几类合成一个方向
-- 两派都能做流量型。按本次打法整数配额安排，采用36计的方向分散到适合的拍法。
+- 排期表每一行都要写成一张方向卡，一行都不能少；每个方向只写一类内容，不要把几类合成一个方向
+- 宁可少写备选，也不要用近义改写凑数量；每张卡都要能说出和其他卡不同的人货场切点、人群时刻、写作对象或证据
 - ${KEPT_RULES_1021}
 - 方向名和内容方向写的是"一类内容"（例如「装修避坑知识」），不是一条选题（例如「买沙发前一定要问的三个问题」）
 - 内容类型给出策划参考。每个方向要能容纳多种素材和表达，让下一步逐条决定选题切口和拍法。

@@ -6,13 +6,34 @@ import { DEAL_REASONS } from './deal-reasons';
 import { dealReasonsForPurpose } from './content-roles';
 import { SCRIPT_STRUCTURE_NAMES } from './tactic-mix';
 import { tacticInText } from './creative-routes';
+import { tacticByName } from './growth-tactics';
 import { findHistoryRecord } from './history-match';
+
+export interface PlanningFourOnlyPolicy {
+  id: 'planning-four-only';
+  version: 1;
+  origin: 'content-plan' | 'direction';
+}
+
+export function planningFourOnlyPolicy(origin: PlanningFourOnlyPolicy['origin']): PlanningFourOnlyPolicy {
+  return { id: 'planning-four-only', version: 1, origin };
+}
+
+export function isPlanningFourOnlyPolicy(value: unknown): value is PlanningFourOnlyPolicy {
+  if (!value || typeof value !== 'object') return false;
+  const policy = value as Record<string, unknown>;
+  return policy.id === 'planning-four-only'
+    && policy.version === 1
+    && (policy.origin === 'content-plan' || policy.origin === 'direction');
+}
 
 /** 一条创作链的设置。页面字段可以不同，但意图、人群和结构只有一份。 */
 export interface CreationSettings {
   topic?: string; direction?: string; audience?: string; industry?: string;
   platform?: string; duration?: string; scriptType?: string; structure?: string;
   purpose?: '流量型' | '人设型' | '变现型'; style?: string; tactic?: string;
+  /** 新内容规划/创作方向链锁定四大脚本；历史记录没有此标识仍按旧规则读取。 */
+  routePolicy?: PlanningFourOnlyPolicy;
   /** 原始用户要求与混合目的，不能由 AI 成稿反推覆盖。 */
   userIntent?: string; purposeText?: string;
   /** 用户勾选的具体方案，后续拓展必须从这条主线出发。 */
@@ -32,7 +53,7 @@ const STRING_FIELDS = ['topic', 'direction', 'audience', 'industry', 'platform',
 
 /** 数据库旧 RPC 会合并旧设置；显式空值阻止已清掉的目的/旧稿被合并回来。 */
 export function creationSettingsForPersistence(settings: CreationSettings): Record<string, unknown> {
-  const keys = [...STRING_FIELDS, 'purpose', 'openingCards', 'elements', 'dealReasons', 'lockedTexts', 'topicCount', 'titleCount'];
+  const keys = [...STRING_FIELDS, 'purpose', 'routePolicy', 'openingCards', 'elements', 'dealReasons', 'lockedTexts', 'topicCount', 'titleCount'];
   return { ...Object.fromEntries(keys.map(key => [key, null])), ...mergeCreationSettings(settings) };
 }
 const ARRAY_FIELDS = ['openingCards', 'elements', 'dealReasons', 'lockedTexts'] as const;
@@ -73,6 +94,7 @@ export function mergeCreationSettings(...values: unknown[]): CreationSettings {
     for (const key of ARRAY_FIELDS) if (Array.isArray(v[key])) out[key] = v[key].filter((x): x is string => typeof x === 'string' && Boolean(x.trim())).map(x => x.trim());
     if (v.purpose === '流量型' || v.purpose === '人设型' || v.purpose === '变现型') out.purpose = v.purpose;
     else if (typeof v.purposeText === 'string' && v.purposeText.trim()) delete out.purpose;
+    if (isPlanningFourOnlyPolicy(v.routePolicy)) out.routePolicy = v.routePolicy;
     for (const key of ['topicCount', 'titleCount'] as const) if (typeof v[key] === 'number' && Number.isFinite(v[key]) && v[key] > 0) out[key] = Math.round(v[key]);
   }
   return out;
@@ -182,6 +204,21 @@ export function fourScriptOfStructure(id: string | undefined): FourScriptChoice 
   return FOUR_SCRIPT_CHOICES.find((c) => c.structure === id);
 }
 
+export function normalizePlanningFourOnlySettings(settings: CreationSettings): CreationSettings {
+  const normalized = mergeCreationSettings(settings);
+  if (!isPlanningFourOnlyPolicy(normalized.routePolicy)) return normalized;
+  const four = fourScriptOfStructure(normalized.structure);
+  delete normalized.tactic;
+  if (four) {
+    normalized.structure = four.structure;
+    normalized.scriptType = four.scriptType;
+  } else {
+    delete normalized.structure;
+    delete normalized.scriptType;
+  }
+  return normalized;
+}
+
 /** 结构 id 的显示名：四大脚本显示「晒过程·火车节」，其余用结构表里的名字；AI 推荐和空值返回空串 */
 export function structureName(id: string | undefined): string {
   if (!id || id === 'auto') return '';
@@ -202,7 +239,8 @@ export function scriptFormOfTopic(body: string): { scriptType?: string; structur
   // 评测因此按默认的流量型写了内容树，和选题卡、创作设置里的变现型打架。现在和 settingsFromText 一样认下一行
   const purpose = purposeOf(labelled(clean, ['视频目的', '内容目的', '目的']));
   // 只认行首的条目（「- 四大脚本·…」），正文里顺带提到的不算
-  const line = clean.split('\n').find(l => /^\s*(?:[-*]\s*)?四大脚本\s*[·:：]/.test(l));
+  const declared = labelled(clean, ['打法', '指定脚本结构', '内容类型']);
+  const line = (fourScriptIn(declared) ? declared : undefined) ?? clean.split('\n').find(l => /^\s*(?:[-*]\s*)?四大脚本\s*[·:：]/.test(l));
   if (!line) return purpose ? { purpose } : {};
   const four = fourScriptIn(line);
   if (four) return { scriptType: four.scriptType, structure: four.structure, ...(purpose ? { purpose } : {}) };
@@ -233,6 +271,10 @@ export function settingsFromText(body: string): CreationSettings {
   const fullRole = headingRoles.length > 1 ? `${headingRoles.join('、')}：${role}` : role;
   const duration = labelled(clean, ['视频时长', '建议时长', '目标时长', '时长']);
   const platform = labelled(clean, ['发布平台', '目标平台', '平台']);
+  const tactic = labelled(clean, ['用的计', '使用打法', '拍法', '起号打法']).split(/[（(]/)[0].trim() || tacticInText(labelled(clean, ['内容类型']));
+  // 新格式不允许一条内容同时带两派。旧稿即使写了「讲法」，也只保留内容类型明确的承载体系。
+  const resolvedScriptType = tactic ? undefined : scriptType;
+  const resolvedStructure = tactic ? undefined : structure;
   return mergeCreationSettings({
     topic: cleanTitle(labelled(clean, ['视频主题', '主题', '选题'])),
     // 创作方向的每一条写的是「核心思路」，选题写的是「核心内容方向」
@@ -241,13 +283,12 @@ export function settingsFromText(body: string): CreationSettings {
     industry: labelled(clean, ['行业领域', '行业', '赛道']),
     platform: PLATFORMS.find(p => platform.includes(p)),
     duration: duration.match(/\d+(?:\s*[-~至]\s*\d+)?\s*(?:秒|分钟)/)?.[0].replace(/\s/g, ''),
-    scriptType, structure,
+    scriptType: resolvedScriptType, structure: resolvedStructure,
     purpose: purposeOf(fullRole), purposeText: fullRole && !purposeOf(fullRole) ? fullRole : undefined,
     style: labelled(clean, ['内容风格', '写作风格', '风格', '口吻']),
     openingLine: labelled(clean, ['确定的开头', '已选开头']),
     openingCards: labelled(clean, ['开篇卡']) ? labelled(clean, ['开篇卡']).split('、').filter(Boolean) : undefined,
-    // 内容类型写「36计·第1计 反向操作」时，计名从这一行认（起号打法的写法在前）
-    tactic: labelled(clean, ['用的计', '使用打法', '拍法', '起号打法']).split(/[（(]/)[0].trim() || tacticInText(labelled(clean, ['内容类型'])),
+    tactic,
     scene: labelled(clean, ['场景', '拍摄场地']),
     // 内容规划的一个方向写着「本月条数：3 条」：带去选题页就出这么多条
     topicCount: Number(labelled(clean, ['本月条数']).match(/\d+/)?.[0]) || undefined,
@@ -319,6 +360,8 @@ export function resolveCreationSettings(data: HandoffPayload, context?: CreatorC
   const openingCards = cardNames?.filter(name => OPENING_CARDS.some(c => c.name === name)) ?? [];
   // 主题：带过来的 > 稿子里写明的 > 这一条的标题。整批的总标题、问句不算主题
   const titled = [data.topic, explicit.topic, data.sourceTitle].map((t) => cleanTitle(t || '')).find((t) => t && !looksLikeBatchTitle(t));
+  const explicitTactic = data.tactic || explicit.tactic;
+  const tactic = explicitTactic && tacticByName(explicitTactic) ? explicitTactic : undefined;
   const resolved = mergeCreationSettings({
     topic: titled,
     // 方向只认写明了的；原来找不到就拿主题顶上，结果「内容方向」和主题一字不差
@@ -326,7 +369,7 @@ export function resolveCreationSettings(data: HandoffPayload, context?: CreatorC
     audience, industry, platform: PLATFORMS.find(v => (explicit.platform || text(p?.account_platform)).includes(v)) || '抖音',
     duration, scriptType: type, structure, purpose: explicit.purpose,
     style: explicit.style || text(p?.content_tone) || text(p?.content_style).split('、')[0] || undefined,
-    tactic: data.tactic || explicit.tactic,
+    tactic,
     openingLine: data.openingLine || explicit.openingLine,
     openingCards,
     elements: explicit.elements,
@@ -350,10 +393,17 @@ export function resolveCreationSettings(data: HandoffPayload, context?: CreatorC
   if (!resolved.scriptType) delete resolved.scriptType;
   if (!resolved.structure) delete resolved.structure;
   if (data.openingLine) resolved.openingLine = data.openingLine;
-  if (data.tactic) resolved.tactic = data.tactic;
+  // 四大脚本专用链：残留的计名不能先把已继承的四大脚本结构清掉。
+  if (isPlanningFourOnlyPolicy(resolved.routePolicy)) delete resolved.tactic;
+  if (resolved.tactic && tacticByName(resolved.tactic)) {
+    delete resolved.scriptType;
+    delete resolved.structure;
+  } else if (resolved.structure && !resolved.tactic) {
+    delete resolved.tactic;
+  }
   resolved.dealReasons = normalizeCreationReasons(resolved.dealReasons || []);
   if (resolved.hookType && !HOOK_TYPES.some(v => v.id === resolved.hookType)) delete resolved.hookType;
-  return resolved;
+  return normalizePlanningFourOnlySettings(resolved);
 }
 
 /** 不支持自定义时长的页面仍显示精确原时长，由提示词和质检使用。 */

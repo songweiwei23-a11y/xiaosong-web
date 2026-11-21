@@ -33,6 +33,24 @@ ${REPORT_JSON}
 \`\`\``;
 
 describe('拆解结果：正文与结构分开', () => {
+  it('真实报告里的未转义原话引号不丢方向', () => {
+    const broken = RESULT.replace('档案事实1', '这句原话是"我们店主要做XX"');
+    const result = splitBreakdownResult(broken);
+    expect(result.incomplete).toBe(false);
+    expect(result.templates).toHaveLength(5);
+    expect(result.templates[0].profile_fit).toContain('我们店主要做XX');
+  });
+
+  it('已登记资源只取生成时的档案快照，模型只提供补拍动作和待确认事项', () => {
+    const raw = { ...tpl(1, GOALS[0], PURPOSES[0]), profile_resources: '模型声称有客户证言',
+      material: { capture: '拍摄两个开头', verify: '确认两版素材可公开' } };
+    const text = '### 变现方向\n```json\n' + JSON.stringify([raw]) + '\n```';
+    const [card] = splitBreakdownResult(text, '剪辑录屏').templates;
+    expect(renderCanonical(card)).toContain('档案已登记的资源：剪辑录屏');
+    expect(renderCanonical(card)).toContain('确认两版素材可公开');
+    expect(renderCanonical(card)).not.toContain('模型声称');
+    expect(splitBreakdownResult(text).templates[0].profile_resources).toBe('');
+  });
   it('正文不含 JSON 和方向标题，结构全部解析出来', () => {
     const s = splitBreakdownResult(RESULT);
     expect(s.hasStructure).toBe(true);
@@ -117,23 +135,26 @@ describe('拆解结果：正文与结构分开', () => {
   });
 });
 
-describe('二创结构纯文本：1:1 复刻，原样交给其他板块', () => {
-  it('标题带变现目的，分段按顺序编号，写明段数，并带「1:1 复刻」要求', () => {
+describe('二创结构纯文本：完整交给其他板块', () => {
+  it('旧报告也保留目的、分段和镜头', () => {
     const [first] = parseBreakdownTemplates(RESULT);
     const text = renderCanonical(first);
     expect(text).toContain('【二创结构 · 方向1：吸引更多客户】');
     expect(text).toContain('变现目的：吸引更多客户');
     expect(text).toContain('为什么适合这个账号：档案事实1');
-    expect(text).toContain('分段（2 段，按顺序 1:1 复刻');
+    expect(text).toContain('分段（2 段，按新片的拍摄顺序');
     expect(text).toContain('1. 0–3 秒｜抓人｜知识：四大脚本：情绪型');
     expect(text).toContain('2. 3–12 秒｜证据｜知识：八大元素：反认知');
-    expect(text).toContain('镜头（1 个，与原片逐镜头对应）');
-    expect(text).toContain('1:1 复刻');
+    expect(text).toContain('镜头（1 个，新片拍摄建议）');
   });
 
-  it('行业不写死在结构里：标注未指定，到用的板块再指定', () => {
-    const [first] = parseBreakdownTemplates(RESULT);
-    expect(renderCanonical(first)).toContain('行业：未指定');
+  it('带走原片证据、档案素材和事实边界', () => {
+    const direction = { ...tpl(1, GOALS[0], PURPOSES[0]), source_logic: '09:50 打开蓝盒兑现猜测', material: '有剪辑录屏，客户同意出镜待确认' };
+    const [parsed] = parseBreakdownTemplates('### 变现方向\n```json\n' + JSON.stringify([direction]) + '\n```');
+    const handoff = renderCanonical(parsed);
+    expect(handoff).toContain(direction.source_logic);
+    expect(handoff).toContain(direction.material);
+    expect(handoff).not.toContain('行业：未指定');
   });
 
   it('没有档案（profile_fit 为空）就不写「为什么适合」那一行', () => {
@@ -154,7 +175,7 @@ describe('二创结构纯文本：1:1 复刻，原样交给其他板块', () => 
 
   it('整份带去其他板块：5 个方向全部带上；没有方向时是空串', () => {
     const all = renderAllCanonical(parseBreakdownTemplates(RESULT));
-    expect(all).toContain('【二创结构（全部变现方向，每个都可 1:1 复刻）】');
+    expect(all).toContain('【二创结构（全部方向及拍摄建议）】');
     expect(all.match(/【二创结构 · 方向/g)).toHaveLength(5);
     expect(renderAllCanonical([])).toBe('');
   });
@@ -165,11 +186,13 @@ describe('二创结构纯文本：1:1 复刻，原样交给其他板块', () => 
       purpose: '变现型',
       purposeText: '吸引更多客户',
       focusContent: '吸引更多客户：第1个方向',
+      topic: '第1个方向',
     });
     expect(directionSettings({ ...first, goal: '', direction: '', purpose: '' })).toEqual({
       purpose: undefined,
       purposeText: undefined,
       focusContent: undefined,
+      topic: first.name,
     });
   });
 });

@@ -151,6 +151,8 @@ export interface StoryboardPromptParams {
    * 「一个人用手机拍，没有灯」。有真实条件就该用真的。
    */
   contextBlock?: string;
+  /** 来自只用四大脚本的创作链（新内容规划、创作方向）：分镜只执行脚本已定的四大脚本结构 */
+  fourOnly?: boolean;
 }
 
 /**
@@ -416,8 +418,12 @@ export function buildStoryboardPrompt(p: StoryboardPromptParams): string {
   // 镜头重点跟着目的走：变现型要证据感（过程、前后对比），人设型要细节，流量型要情绪
   parts.push(roleInferRule('shots'));
   parts.push('');
-  parts.push('脚本用了起号 36 计的（策略卡里写着"用的计"），那一计公式里的每个节点都要有镜头——');
-  parts.push('比如「常规A → 反向B → 真实反应」，三段各自拍到，尤其是最后的真实反应，不能只剩口播。');
+  if (p.fourOnly) {
+    parts.push('这条脚本来自只用四大脚本的创作链：按脚本策略卡里的四大脚本结构逐段分镜，不另选拍法，不引入 36 计或任何计名的流程。');
+  } else {
+    parts.push('脚本用了起号 36 计的（策略卡里写着"用的计"），那一计公式里的每个节点都要有镜头——');
+    parts.push('比如「常规A → 反向B → 真实反应」，三段各自拍到，尤其是最后的真实反应，不能只剩口播。');
+  }
   parts.push('');
 
   if (script) {

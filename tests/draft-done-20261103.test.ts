@@ -36,16 +36,16 @@ describe('readDifyStream：draft_done', () => {
   });
 });
 
-describe('服务端：正文写完立即交付，审核转入后台', () => {
+describe('服务端：正文写完后走统一后处理', () => {
   const route = readCode('app/api/dify/stream/route.ts');
   const processing = readCode('lib/generation-processing.ts');
 
-  it('不在主流同步调用二次审核/修复，并发出后台审核事件', () => {
+  it('正文先下发 draft_done，随后由统一处理链完成校对与修复', () => {
     const at = route.indexOf("send({ event: 'draft_done' })");
     expect(at).toBeGreaterThan(route.indexOf("stages.push({ stage: 'generate'"));
-    expect(route).not.toContain('await processGeneration(');
-    expect(route).not.toContain('await queueGenerationWork(');
-    expect(route).toContain("event: 'review_queued'");
+    expect(route).toContain('await processGeneration(input, state, traced, send);');
+    expect(route).toContain('await queueGenerationWork(generationTask.id, {');
+    expect(route).toContain("event: 'processing_detached'");
   });
 
   it('原有审核能力保留在独立模块，供后台 worker 逐步接管', () => {

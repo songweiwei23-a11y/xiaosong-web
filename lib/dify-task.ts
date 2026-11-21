@@ -20,7 +20,7 @@ export async function askDify(
   query: string,
   userId: string,
   searchQuery: string,
-  options: { signal?: AbortSignal; files?: ChatAttachment[]; conversationId?: string } = {}
+  options: { signal?: AbortSignal; files?: ChatAttachment[]; imageFileIds?: string[]; conversationId?: string } = {}
 ): Promise<{ ok: true; text: string; completion: Omit<CreationCompletion,'result'> } | { ok: false; message: string }> {
   const res = await fetch(`${DIFY_BASE_URL}/chat-messages`, {
     method: 'POST',
@@ -33,6 +33,7 @@ export async function askDify(
       user: userId,
       ...(options.conversationId ? { conversation_id: options.conversationId } : {}),
       ...(options.files?.length ? { files: toDifyFiles(options.files) } : {}),
+      ...(options.imageFileIds?.length ? { files: options.imageFileIds.map(id => ({ type: 'image', transfer_method: 'local_file', upload_file_id: id })) } : {}),
     }),
   });
   if (!res.ok || !res.body) {
@@ -71,6 +72,7 @@ export async function askDify(
       }
       const chunk = typeof data.answer === 'string' ? data.answer : typeof data.text === 'string' ? data.text : '';
       if ((data.event === 'message' || data.event === 'text_chunk') && chunk) text += chunk;
+      if (data.event === 'message_replace' && typeof data.answer === 'string') text = data.answer;
     }
     if (done) break;
   } } catch (error) {

@@ -3,8 +3,10 @@ import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { historyProfileFilter } from '@/lib/profile-history'
 import { getServiceSupabase } from '@/lib/admin-auth'
-import { removeTopicSection, deletedTopicsOf } from '@/lib/topic-library'
+import { removeTopicSection, deletedTopicsOf, splitTopicSections } from '@/lib/topic-library'
 import { readJsonBody } from '@/lib/read-body'
+import { assessTopicBatch, topicQualityContract, stripTopicQualityMetadata } from '@/lib/topic-quality'
+import { PROFILE_UUID } from '@/lib/profile-history'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,6 +39,23 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: '未授权' }, { status: 401 })
     }
 
+    const { searchParams } = new URL(request.url)
+    const historyId = searchParams.get('historyId')
+    if (historyId) {
+      const { data: historyRow, error: historyError } = await supabase.from('script_history').select('id').eq('id', historyId).eq('user_id', user.id).eq('task_type', '选题策划').maybeSingle()
+      if (historyError) throw historyError
+      if (!historyRow) return NextResponse.json({ error: '选题批次不存在或无权读取' }, { status: 404 })
+      const db = getServiceSupabase()
+      const { data: items, error: itemError } = await db.from('topic_instances')
+        .select('id,history_id,candidate_id,ordinal,title,status,profile_id,quality')
+        .eq('history_id', historyId).eq('user_id', user.id).order('ordinal')
+      if (itemError) {
+        if (/topic_instances|schema cache|does not exist/i.test(itemError.message)) return NextResponse.json({ topicInstances: [], migrationPending: true })
+        throw itemError
+      }
+      return NextResponse.json({ topicInstances: items ?? [] }, { headers: { 'Cache-Control': 'private, no-store' } })
+    }
+
     let profileFilter: string | null
     try { profileFilter = historyProfileFilter(new URL(request.url).searchParams.get('profileId')) }
     catch { return NextResponse.json({ error: '档案编号不正确' }, { status: 400 }) }
@@ -51,7 +70,8 @@ export async function GET(request: Request) {
 
     if (error) throw error
 
-    return NextResponse.json(data || [])
+    // 历史正文始终返回干净 Markdown；旧批次留下的内部质量注释不能再次流向页面、复制或交接。
+    return NextResponse.json((data || []).map((item) => ({ ...item, result: typeof item.result === 'string' ? stripTopicQualityMetadata(item.result) : item.result })))
   } catch (error) {
     console.error('获取选题历史失败:', error)
     return NextResponse.json({ error: '获取失败' }, { status: 500 })
@@ -62,28 +82,66 @@ export async function POST(request: Request) {
   try {
     const supabase = await getSupabaseClient()
     const { data: { user }, error: authError } = await supabase.auth.getUser()
-    
-    if (authError || !user) {
-      return NextResponse.json({ error: '未授权' }, { status: 401 })
-    }
+    if (authError || !user) return NextResponse.json({ error: '未授权' }, { status: 401 })
 
     const body = await readJsonBody(request)
-    const { input_data, result } = body
+    const { input_data } = body
+    const result = typeof body.result === 'string' ? body.result : ''
+    if (!result.trim()) return NextResponse.json({ error: '选题正文不能为空' }, { status: 400 })
+    const visibleResult = result
+    const persistedResult = visibleResult
 
-    const { data, error } = await supabase
+    const profileId = typeof input_data?.profile_id === 'string' && PROFILE_UUID.test(input_data.profile_id) ? input_data.profile_id : null
+    if (profileId) {
+      const { data: owned, error: profileError } = await supabase.from('user_profiles').select('id').eq('id', profileId).eq('user_id', user.id).maybeSingle()
+      if (profileError || !owned) return NextResponse.json({ error: '档案不属于当前用户' }, { status: 403 })
+    }
+
+    const { data: history, error } = await supabase
       .from('script_history')
-      .insert({
-        user_id: user.id,
-        task_type: '选题策划',
-        input_data,
-        result
-      })
+      .insert({ user_id: user.id, task_type: '选题策划', input_data, result: persistedResult })
       .select()
       .single()
-
     if (error) throw error
 
-    return NextResponse.json(data)
+    // 选题批次已持久化后再写逐条实例，迁移尚未部署时兼容旧保存流程；不猜测旧记录质量。
+    const db = getServiceSupabase()
+    const assessments = assessTopicBatch(persistedResult)
+    const instances = splitTopicSections(persistedResult).flatMap((section, index) => {
+      const quality = assessments[index]?.contract ?? topicQualityContract(section)
+      if (!quality) return []
+      const candidateId = quality.candidateId || `topic-${index + 1}-${section.title.slice(0, 48)}`
+      return [{
+        history_id: history.id,
+        user_id: user.id,
+        profile_id: profileId,
+        candidate_id: candidateId,
+        ordinal: index + 1,
+        title: section.title,
+        body: section.body,
+        status: assessments[index]?.level ?? 'needs_confirmation',
+        quality: { ...quality, level: assessments[index]?.level ?? 'needs_confirmation', issues: assessments[index]?.issues ?? [] },
+        quality_schema_version: 1,
+      }]
+    })
+    if (instances.length) {
+      const { error: itemError } = await db.from('topic_instances').upsert(instances, { onConflict: 'history_id,candidate_id' })
+      if (itemError && !/topic_instances|schema cache|does not exist/i.test(itemError.message)) {
+        console.error('[topics] 逐题质量记录写入失败:', itemError.message)
+      }
+    }
+    let topicInstanceIds: Record<string, string> = {}
+    try {
+      const { data: savedInstances } = await db.from('topic_instances').select('id,candidate_id').eq('history_id', history.id).eq('user_id', user.id)
+      topicInstanceIds = Object.fromEntries(splitTopicSections(persistedResult).flatMap((section, index) => {
+        const candidateId = assessments[index]?.contract.candidateId || `topic-${index + 1}-${section.title.slice(0, 48)}`
+        const instance = savedInstances?.find((item: { id: string; candidate_id: string }) => item.candidate_id === candidateId)
+        return instance ? [[section.title, instance.id]] : []
+      }))
+    } catch {
+      // 迁移尚未启用时保留候选契约和批次 ID，具体实例 UUID 不可用。
+    }
+    return NextResponse.json({ ...history, result: persistedResult, topicInstanceIds, topicQuality: { total: assessments.length, accepted: assessments.filter(x => x.level === 'accepted').length, needsConfirmation: assessments.filter(x => x.level === 'needs_confirmation').length, blocked: assessments.filter(x => x.level === 'blocked').length } })
   } catch (error) {
     console.error('保存选题失败:', error)
     return NextResponse.json({ error: '保存失败' }, { status: 500 })
@@ -134,6 +192,14 @@ export async function DELETE(request: Request) {
           .eq('id', b.id)
           .eq('user_id', user.id)
         if (upError) throw upError
+        const removedKeys = new Set(r.removed.map((title) => title.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()))
+        try {
+          const { data: instances } = await db.from('topic_instances').select('id,title').eq('history_id', b.id).eq('user_id', user.id)
+          const ids = (instances ?? []).filter((instance: { id: string; title: string }) => removedKeys.has(instance.title.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase())).map((instance: { id: string }) => instance.id)
+          if (ids.length) await db.from('topic_instances').update({ status: 'deleted', updated_at: new Date().toISOString() }).in('id', ids).eq('user_id', user.id)
+        } catch {
+          // 旧部署尚无逐题实例表：历史正文删除仍已完成。
+        }
         removed += r.removed.length
       }
       if (removed === 0) return NextResponse.json({ error: '没找到这条选题' }, { status: 404 })

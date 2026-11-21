@@ -41,8 +41,7 @@ import { DifyStreamError, readDifyStream, FINISHING_NOTE } from "@/lib/sse-strea
 import { buildProfileSummary } from "@/lib/profile-summary";
 import { buildContextBlock } from "@/lib/creator-context";
 import {
-  MAX_DURATION_SEC,
-  MAX_FILE_MB,
+  BREAKDOWN_VIDEO_LIMITS,
   VideoInputError,
   audioSegments,
   extractAudio,
@@ -89,7 +88,7 @@ const NUM_FIELDS: { key: keyof VideoMeta; label: string }[] = [
  *
  * 视频不上传：在浏览器里切镜头、截图拼图、切音频（lib/video-frames），
  * 只把拼图和一段段音频发出去——拼图给模型看，音频转成口播文字。
- * 拆解维度（八层 + 逐镜头表）见 lib/viral-breakdown。
+ * 拆解维度（原片十二章 + 五个可拍方向）见 lib/viral-breakdown。
  */
 export default function BreakdownPage() {
   const beginProfileRequest = useProfileRequestGuard();
@@ -121,10 +120,12 @@ export default function BreakdownPage() {
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [loadedFileName, setLoadedFileName] = useState('');
+  const [reportResources, setReportResources] = useState('');
   const restoredInputScope = useRef<string>();
   const restoreHistory = (item: HistoryItem) => {
     setResult(item.result);
     const input = item.input_data || {};
+    setReportResources(typeof input.profileResources === 'string' ? input.profileResources : '');
     setLoadedFileName(typeof input.fileName === 'string' ? input.fileName : '');
     setMeta(input.meta && typeof input.meta === 'object' ? input.meta as VideoMeta : {});
     setPastedScript(typeof input.pastedScript === 'string' ? input.pastedScript : '');
@@ -175,8 +176,8 @@ export default function BreakdownPage() {
       notify("请选视频文件（mp4）", "error");
       return;
     }
-    if (f.size > MAX_FILE_MB * 1024 * 1024) {
-      notify(`视频超过 ${MAX_FILE_MB}MB，请换一个小一点的`, "error");
+    if (f.size > BREAKDOWN_VIDEO_LIMITS.fileMB * 1024 * 1024) {
+      notify(`视频超过 ${BREAKDOWN_VIDEO_LIMITS.fileMB}MB，请压缩后再试`, "error");
       return;
     }
     setFile(f);
@@ -201,7 +202,7 @@ export default function BreakdownPage() {
       const input = res.input;
       setSheetUrls(input.sheets.map((b) => URL.createObjectURL(b)));
       if (input.truncated) {
-        setNotice(`这条视频有 ${Math.round(input.fullDuration / 60)} 分多钟，只拆了前 ${MAX_DURATION_SEC / 60} 分钟——决定留不留人的就是开头这一段`);
+        setNotice(`视频超过 ${BREAKDOWN_VIDEO_LIMITS.seconds / 60} 分钟，本次报告只分析前 ${BREAKDOWN_VIDEO_LIMITS.seconds / 60} 分钟。`);
       }
 
       setStage("audio");
@@ -248,6 +249,8 @@ export default function BreakdownPage() {
     setStage("ai");
     setProgress("");
     const profileSummary = withProfile && profile ? buildProfileSummary(profile) : undefined;
+    const profileResources = profileSummary?.match(/^- 手上的资源：(.*)$/m)?.[1] || '';
+    setReportResources(profileResources);
     const query = buildBreakdownPrompt({
       duration: p.input.duration,
       fullDuration: p.input.fullDuration,
@@ -268,7 +271,7 @@ export default function BreakdownPage() {
       profileId: profile?.id || null, profileName: profile?.profile_name ?? null,
       fileName: p.file.name, duration: Math.round(p.input.duration),
       fullDuration: Math.round(p.input.fullDuration), shots: p.input.shots.length,
-      meta, pastedScript, withProfile: !!profileSummary,
+      meta, pastedScript, withProfile: !!profileSummary, profileResources,
       creationSettings: currentSettings,
     };
     const res = await fetchGeneration("/api/dify/stream", {
@@ -302,11 +305,15 @@ export default function BreakdownPage() {
     const isCurrent = beginProfileRequest();
     const historyOwnerId = await getHistoryOwner();
     const historyId = createHistoryId();
-    const historyInput = { profileId: profile?.id || null, textMode: true, pastedScript, meta, creationSettings: currentSettings, originContent: incomingSetup?.originContent || pastedScript };
+    const profileContext = withProfile && profile
+      ? [buildProfileSummary(profile), buildContextBlock(context, 'breakdown')].filter(Boolean).join('\n\n') : '';
+    const profileResources = profileContext.match(/^- 手上的资源：(.*)$/m)?.[1] || '';
+    setReportResources(profileResources);
+    const historyInput = { profileId: profile?.id || null, textMode: true, pastedScript, meta, withProfile, profileResources, creationSettings: currentSettings, originContent: incomingSetup?.originContent || pastedScript };
     setStage('ai');
     const res = await fetchGeneration('/api/dify/stream', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
       taskType: BREAKDOWN_TASK_TYPE, profileId: profile?.id || null, historyId, historyInput, historyOwnerId,
-      query: buildTextBreakdownPrompt(pastedScript, buildContextBlock(context, 'breakdown'), currentSettings),
+      query: buildTextBreakdownPrompt(pastedScript, profileContext, currentSettings),
     }) });
     if (!res.ok) await throwApiError(res, '拆解失败');
     const full = await readDifyStream(res, {
@@ -363,7 +370,8 @@ export default function BreakdownPage() {
 
   const stageIndex = stage ? textMode ? 0 : STAGES.findIndex((s) => s.id === stage) : -1;
   // 正文和它的几项去处：报告正文、整份二创结构、拆解时的素材（「继续创作」和结果面板共用）
-  const resultParts = splitBreakdownResult(result);
+  const savedInput = history.find((item) => item.result === result)?.input_data;
+  const resultParts = splitBreakdownResult(result, savedInput ? String(savedInput.profileResources || '') : reportResources);
   const flowCtx = {
     settings: settingsForResult(result, history, currentSettings),
     originContent: originForResult(result, history, incomingSetup?.originContent || pastedScript),
@@ -418,7 +426,7 @@ export default function BreakdownPage() {
               >
                 <Clapperboard className="h-6 w-6 text-primary" />
                 <span className="text-[13px] font-medium text-foreground">选一条视频，或拖到这里</span>
-                <span className="text-[11.5px] text-muted-foreground">mp4，{MAX_FILE_MB}MB 以内；超过 {MAX_DURATION_SEC / 60} 分钟只拆前 {MAX_DURATION_SEC / 60} 分钟</span>
+                <span className="text-[11.5px] text-muted-foreground">MP4，最大 {BREAKDOWN_VIDEO_LIMITS.fileMB} MB。支持 {BREAKDOWN_VIDEO_LIMITS.seconds / 60} 分钟，超出时只分析前 {BREAKDOWN_VIDEO_LIMITS.seconds / 60} 分钟。</span>
               </button>
             )}
             <p className="mt-2 text-[11.5px] leading-relaxed text-muted-foreground">
@@ -460,7 +468,7 @@ export default function BreakdownPage() {
             <label className="flex cursor-pointer items-start gap-2.5 px-1 text-[12.5px] text-foreground">
               <input type="checkbox" checked={withProfile} onChange={(e) => setWithProfile(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary" />
               <span>
-                结合「{String(profile.profile_name || "当前档案")}」，给 5 个能变现的方向（每个都带着可复刻的二创结构）
+                结合「{String(profile.profile_name || "当前档案")}」，给 5 个适合这个账号的拍法
                 <span className="block text-[11.5px] text-muted-foreground">选中一个方向，它的目的和结构整份带去其他板块裂变；侧边栏切换档案，这里跟着变</span>
               </span>
             </label>
@@ -486,7 +494,7 @@ export default function BreakdownPage() {
                   ? '正在分析已带入的文字，请稍候'
                   : stage === 'ai'
                     ? 'AI 拆解在服务器上进行，现在离开页面也会继续，完成后存进历史（同意过通知的话会提醒你）'
-                    : '一条 3 分钟的视频大约 5 分钟。画面和声音在这个浏览器里处理，这一步请先别关或刷新页面'}
+                    : '正在浏览器里处理画面和声音。长视频需要更多时间，请保持页面打开。'}
               </li>
             </ol>
           )}
@@ -506,7 +514,7 @@ export default function BreakdownPage() {
       )}
 
       <ResultPanel
-        result={splitBreakdownResult(result).report}
+        result={resultParts.report}
         isGenerating={running && stage === "ai"}
         finishing={finishing}
         title="拆解报告"
@@ -516,7 +524,7 @@ export default function BreakdownPage() {
         emptyIcon={Clapperboard}
         emptyTitle={textMode ? running ? "正在分析已带入的文字…" : "拆解已有文案，继续完善创作" : running ? "正在准备画面和口播…" : "传一条爆款视频，逐镜头拆给你看"}
         emptyHint={textMode ? "分析开篇、结构与表达，保留原意并给出可继续创作的文案" : "拆开篇怎么留人、结构怎么搭、每个镜头拍了什么，最后告诉你能学走什么"}
-        emptyTips={textMode ? ["跳转带入的文案与设置已保留", "文字分析只依据已有内容，画面与声音需上传视频", "拆完可以继续二创、审稿、选题或脚本创作"] : ["挑和你同行业、或者你想学的那一类", "点赞是粉丝的几倍才算真爆——填上数据拆得更准", "拆完会给 5 个变现方向，每个都带着二创结构，选中就能带去其他板块裂变"]}
+        emptyTips={textMode ? ["跳转带入的文案与设置已保留", "文字分析只依据已有内容，画面与声音需上传视频", "拆完可以继续二创、审稿、选题或脚本创作"] : ["挑和你同行业、或者你想学的那一类", "补充原片数据，可帮助判断哪些做法值得学", "报告共 13 章，最后给 5 个可拍方向，可带去写脚本或分镜"]}
         generatingHint={textMode ? "AI 正在分析文案与结构…" : "AI 正在逐镜头拆解…"}
         bodyClassName={SHOT_CARD_CLS}
         nextActions={[
@@ -528,7 +536,7 @@ export default function BreakdownPage() {
               // 目的、行业设置跟着「我的店」走，不从报告里读：报告里的「视频目的」「内容方向」是别人的原片（2026-10-11）
               // 持久保存后再跳（刷新、换设备能接着）
               // 报告正文 + 全部方向的二创结构：二创要的是可复刻的结构，不只是报告文字
-              const text = [body, renderAllCanonical(splitBreakdownResult(result).templates)].filter(Boolean).join("\n\n");
+              const text = [body, renderAllCanonical(resultParts.templates)].filter(Boolean).join("\n\n");
               openCreationSafely({
                 ...buildCreationHandoff('breakdown', 'remix', text, { settings: currentSettings, originContent: originForResult(result, history, incomingSetup?.originContent || pastedScript) }),
                 from: BREAKDOWN_TASK_TYPE,
@@ -544,7 +552,7 @@ export default function BreakdownPage() {
       />
 
       {!running && result && (() => {
-        const split = splitBreakdownResult(result);
+        const split = resultParts;
         if (!split.hasStructure) return null;
         if (!split.templates.length) {
           return (
@@ -558,7 +566,7 @@ export default function BreakdownPage() {
           const canonical = renderCanonical(t);
           const settings = mergeCreationSettings(currentSettings, directionSettings(t));
           openCreationSafely({
-            ...buildCreationHandoff("breakdown", target, canonical, { settings, originContent: originForResult(result, history, incomingSetup?.originContent || pastedScript), topic: t.goal || t.name }),
+            ...buildCreationHandoff("breakdown", target, canonical, { settings, originContent: canonical, topic: t.direction || t.name }),
             from: BREAKDOWN_TASK_TYPE,
             // 二创页面读的是 remixSource：这个方向的结构整份带过去，那边默认 1:1 复刻
             ...(target === "remix" ? { remixSource: { title: t.goal || t.name, text: canonical } } : {}),
@@ -570,7 +578,7 @@ export default function BreakdownPage() {
           try {
             const r = await saveToLibrary([{
               ...draftFromBody(renderCanonical(t), "breakdown", CREATION_SOURCES.breakdown, title),
-              creationContext: { from: CREATION_SOURCES.breakdown, title, topic: title, originContent: originForResult(result, history, incomingSetup?.originContent || pastedScript), settings: mergeCreationSettings(currentSettings, directionSettings(t)) },
+              creationContext: { from: CREATION_SOURCES.breakdown, title, topic: t.direction || title, originContent: renderCanonical(t), settings: mergeCreationSettings(currentSettings, directionSettings(t)) },
             }], getActiveProfileId());
             notify(r.saved ? `已收藏「${title}」到素材库` : `「${title}」之前就收藏过了`);
           } catch (e) {
@@ -580,8 +588,8 @@ export default function BreakdownPage() {
         return (
           <section className="mt-4 space-y-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="text-[15px] font-semibold text-foreground">5 个变现方向（每个都带着可 1:1 复刻的二创结构）</h3>
-              <p className="text-[11.5px] text-muted-foreground">选中一个方向，它的目的和结构整份带去其他板块，在那边按你的行业裂变</p>
+              <h3 className="text-[15px] font-semibold text-foreground">{/^### 01 /m.test(split.report) ? '13 当前档案可以怎么拍' : '可以怎么拍'}</h3>
+              <p className="text-[11.5px] text-muted-foreground">选中一个方向，把原片依据、素材和拍法一起带去创作。</p>
             </div>
             {split.incomplete && (
               <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12.5px] text-foreground">
@@ -593,12 +601,15 @@ export default function BreakdownPage() {
               return (
                 <article key={t.no} className="glass-panel rounded-2xl p-4">
                   <header className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">方向{t.no}</span>
+                    <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">{t.no === 1 && /^### 01 /m.test(split.report) ? '方向 1 · 优先拍' : '方向' + t.no}</span>
                     <h4 className="text-[15px] font-semibold text-foreground">{t.goal || t.name}</h4>
                     {t.purpose && <span className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground">{t.purpose}</span>}
                     {t.goal && t.name && <span className="text-[12px] text-muted-foreground">{t.name}</span>}
                   </header>
                   {t.direction && <p className="mt-2 text-[12.5px] leading-relaxed text-foreground/80">{t.direction}</p>}
+                  {t.source_logic && <p className="mt-1.5 text-[12.5px]"><strong>从原片借什么：</strong>{t.source_logic}</p>}
+                  {t.profile_resources && <p className="mt-1.5 text-[12.5px]"><strong>档案已登记的资源：</strong>{t.profile_resources}</p>}
+                  {t.material && <p className="mt-1.5 text-[12.5px]"><strong>要准备的素材：</strong>{t.material}</p>}
                   {t.profile_fit && <p className="mt-1.5 text-[12.5px] leading-relaxed text-foreground/80"><span className="text-muted-foreground">为什么适合这个账号：</span>{t.profile_fit}</p>}
 
                   {t.segments.length > 0 && (
@@ -629,7 +640,7 @@ export default function BreakdownPage() {
 
                   {t.shots.length > 0 && (
                     <div className="mt-3">
-                      <p className="text-[12px] font-medium text-foreground">镜头（{t.shots.length} 个，与原片逐镜头对应）</p>
+                      <p className="text-[12px] font-medium text-foreground">新片拍摄建议（{t.shots.length} 个镜头）</p>
                       <ol className="mt-1.5 space-y-1.5">
                         {t.shots.map((s, i) => (
                           <li key={i} className="rounded-lg bg-muted/40 px-2.5 py-2 text-[12px] leading-relaxed">

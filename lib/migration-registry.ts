@@ -382,6 +382,11 @@ export const MIGRATION_REGISTRY: MigrationEntry[] = [
     columns: [],
   },
   {
+    file: "20261120_topic_quality_instances.sql",
+    tables: ["topic_instances"],
+    columns: [{"table":"result_feedback","column":"event_id"},{"table":"result_feedback","column":"generation_task_id"},{"table":"result_feedback","column":"history_id"},{"table":"result_feedback","column":"result_version"},{"table":"result_feedback","column":"topic_instance_id"},{"table":"result_feedback","column":"work_id"}],
+  },
+  {
     file: "admin_logs.sql",
     tables: ["admin_logs"],
     columns: [],

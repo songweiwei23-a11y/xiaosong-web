@@ -161,8 +161,9 @@ describe('选题和脚本真的用上了打法', () => {
 
   it('脚本页把打法写进历史记录——复盘统计全靠它', () => {
     const src = readScriptBoardRaw();
-    const inputDataBlock = src.slice(src.indexOf('const inputData'), src.indexOf('const inputData') + 700);
-    expect(inputDataBlock).toContain('tactic');
+    const inputDataBlock = src.match(/const inputData\s*=\s*\{([\s\S]*?)\n\s*\};/)?.[1];
+    // 四大脚本专用链（新内容规划、创作方向带来的）不记计名
+    expect(inputDataBlock).toMatch(/tactic:\s*(?:fourOnlyChain \? undefined : )?\(tactic === AUTO_TACTIC \? tacticInText\(fullResult\) : tactic\)/);
   });
 
   // 2026-11-01 删掉走不到的「内容创作」模板后：广告模板在文本里注入，自适应模板经 tacticGuide 参数注入
