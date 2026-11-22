@@ -11,6 +11,7 @@ import {
   scrubSensitive,
   MAX_INSTRUCTION_CHARS,
   MAX_SOURCE_CHARS,
+  MAX_EXTRACTED_HIGHLIGHTS,
   type Revision,
   type RevisionInput,
 } from '@/lib/interview-import';
@@ -92,7 +93,7 @@ export async function POST(req: NextRequest) {
     else if (typeof v === 'string') fields[k as keyof typeof fields] = v.slice(0, 300);
   }
   const highlights = Array.isArray(body?.highlights)
-    ? body.highlights.filter((x: unknown): x is string => typeof x === 'string').map((x: string) => x.slice(0, 150)).slice(0, 12)
+    ? body.highlights.filter((x: unknown): x is string => typeof x === 'string').map((x: string) => x.slice(0, 150)).slice(0, MAX_EXTRACTED_HIGHLIGHTS)
     : [];
   const profileName = typeof body?.profileName === 'string' ? body.profileName.slice(0, 30) : '';
 

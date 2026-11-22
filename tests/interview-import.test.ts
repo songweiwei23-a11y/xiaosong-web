@@ -26,6 +26,8 @@ import {
   buildCheckPrompt,
   applyCheck,
   MAX_STORED_NOTES,
+  MAX_SOURCE_CHARS,
+  MIN_SOURCE_CHARS,
 } from '@/lib/interview-import';
 import {
   applyRevision,
@@ -272,7 +274,8 @@ describe('逐项核对：提取完再当一遍严格的核对员', () => {
 
   it('接口：提取完先核对、再扣次数存历史；核对没跑成照样给结果', () => {
     const extract = readCode('app/api/interview/extract/route.ts');
-    const c = extract.indexOf('buildCheckPrompt(result, source)');
+    // 2026-11-22：有纪要时核对看纪要，没有才看原文
+    const c = extract.indexOf('buildCheckPrompt(result, useMinutes ? minutesText : source)');
     expect(c).toBeGreaterThan(extract.indexOf('parseExtraction('));
     expect(c).toBeLessThan(extract.indexOf('incrementUsageServer('));
     expect(extract).toMatch(/核对没跑成，不带核对给结果/);
@@ -437,9 +440,10 @@ describe('和已有档案合并', () => {
     expect(currentValues(ex, { equipment: { include: true, mode: 'new', text: '手机、灯光' } })).toEqual({ equipment: ['手机', '灯光'] });
   });
 
-  it('要点去重，新的在前，最多 12 条', () => {
+  // 2026-11-22：一次提取最多 15 条，档案里最多留 20 条
+  it('要点去重，新的在前，最多 20 条', () => {
     expect(mergeHighlights('a\nb', ['c', 'a'])).toBe('c\na\nb');
-    expect(mergeHighlights(null, Array.from({ length: 20 }, (_, i) => `第${i}条`)).split('\n')).toHaveLength(12);
+    expect(mergeHighlights(null, Array.from({ length: 30 }, (_, i) => `第${i}条`)).split('\n')).toHaveLength(20);
   });
 });
 
@@ -643,7 +647,7 @@ describe('历史记录', () => {
 
   it('提取成功就存历史（在扣次数之后），浏览器切走了也照样存', () => {
     expect(extract.indexOf('recordImport(')).toBeGreaterThan(extract.indexOf('incrementUsageServer('));
-    expect(extract).toMatch(/return \{ event: 'result', extraction: result, source, importId, removedSections: stripped\.removed \}/);
+    expect(extract).toMatch(/return \{ event: 'result', extraction: result, source, importId, removedSections: stripped\.removed, cleanup: /);
   });
 
   it('写入档案后标上写进了哪个档案；浏览器发回来的结果重新清洗再存', () => {
@@ -710,5 +714,24 @@ describe('接到全站', () => {
   it('写完直接去做定位：先切到这份档案再跳', () => {
     const page = readCode('app/dashboard/interview/page.tsx');
     expect(page).toMatch(/setActiveProfileId\(saved\.id\);\s*router\.push\("\/dashboard\/positioning"\)/);
+  });
+});
+
+// 2026-11-22 产品方：前采原文上限从 2 万字调到 10 万字，一小时以上的录音转写也能整段建档
+describe('前采原文字数上限 10 万字', () => {
+  it('上限是 10 万字，下限仍是 30 字；存进档案的原文同样按 10 万字截', () => {
+    expect(MAX_SOURCE_CHARS).toBe(100_000);
+    expect(MIN_SOURCE_CHARS).toBe(30);
+    expect(MAX_STORED_NOTES).toBe(MAX_SOURCE_CHARS);
+    const long = '问：店里主打什么？答：鲜切牛肉。'.repeat(7000);
+    expect(appendNotes('', long).length).toBe(MAX_STORED_NOTES);
+  });
+  it('页面计数、按钮可用和接口报错都读同一个常量，不另写数字', () => {
+    expect(readCode('app/dashboard/interview/page.tsx')).toMatch(/chars <= MAX_SOURCE_CHARS/);
+    expect(readCode('app/api/interview/extract/route.ts')).toMatch(/source\.length > MAX_SOURCE_CHARS/);
+  });
+  it('10 万字的粘贴内容能走分块上传：压缩前约 300KB，低于单次请求 2MB 上限', () => {
+    expect(Buffer.byteLength('字'.repeat(MAX_SOURCE_CHARS), 'utf8')).toBeLessThan(2 * 1024 * 1024);
+    expect(readCode('lib/read-body.ts')).toMatch(/const MAX_TOTAL = 2 \* 1024 \* 1024;/);
   });
 });

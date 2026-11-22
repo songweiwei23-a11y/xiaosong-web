@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowRight, CheckCircle2, FileText, FileUp, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import { MAX_SOURCE_CHARS, MIN_SOURCE_CHARS, type Extraction, type Revision } from "@/lib/interview-import";
+import { cleanTranscript, renderMinutes } from "@/lib/interview-minutes";
+import { MinutesPanel } from "@/components/interview/MinutesPanel";
 import { isNetworkError, NETWORK_ERROR_HINT, throwApiError } from "@/lib/api-error";
 import { readSseResult } from "@/lib/sse-result";
 import { postSafely } from "@/lib/safe-post";
@@ -48,7 +50,7 @@ const NEW = "__new__";
 const ACCEPT = ".docx,.txt,.md";
 
 /** 等待时轮流显示的进度。实测提取 40 秒上下，逐项核对再 25～30 秒 */
-const STAGES = ["正在读前采记录…", "正在对照档案的 34 个字段…", "正在整理补问清单…", "正在逐项核对：有没有推测的、档位选错的…", "还在核对，快好了…"];
+const STAGES = ["正在清洗录音转写：去时间戳、口癖，分清谁在说话…", "正在按话题整理前采纪要…", "还在整理纪要，长录音会分段整理…", "正在从纪要提取档案的 34 个字段…", "正在整理补问清单…", "正在逐项核对：有没有推测的、档位选错的…", "还在核对，快好了…"];
 
 /**
  * 前采建档：编导把前采记录贴进来（或传 Word），AI 提取成档案字段，
@@ -132,7 +134,9 @@ export default function InterviewPage() {
     return () => clearInterval(id);
   }, [step]);
 
-  const chars = text.trim().length;
+  // 按清洗后的字数算上限：录音转写里的时间戳、口癖不占字数（和服务端 lib/interview-minutes 同一套清洗）
+  const rawChars = text.trim().length;
+  const chars = useMemo(() => (text.trim() ? cleanTranscript(text).text.length : 0), [text]);
   const canStart = !!file || (chars >= MIN_SOURCE_CHARS && chars <= MAX_SOURCE_CHARS);
 
   const start = async () => {
@@ -237,7 +241,8 @@ export default function InterviewPage() {
           profileName: existing ? undefined : profileName.trim(),
           fields: patch,
           highlights: extraction.highlights.filter((_, i) => highlightOn[i]),
-          notes: keepNotes ? source : "",
+          // 原文在前、纪要在后：档案里存的前采资料过长时丢最早的部分，纪要不能被丢
+          notes: keepNotes ? [source, extraction.minutes ? renderMinutes(extraction.minutes) : ""].filter(Boolean).join("\n\n") : "",
           // 没选的记进档案的排除清单，之后所有板块当它不存在
           excluded,
           importId,
@@ -306,7 +311,7 @@ export default function InterviewPage() {
               <label className="text-[13px] font-medium text-foreground">前采记录</label>
               {!file && (
                 <span className={`text-[12px] tabular-nums ${chars > MAX_SOURCE_CHARS ? "text-destructive" : "text-muted-foreground"}`}>
-                  {chars} / {MAX_SOURCE_CHARS} 字
+                  {rawChars - chars > 20 ? `去掉时间戳、口癖后 ` : ""}{chars} / {MAX_SOURCE_CHARS} 字
                 </span>
               )}
             </div>
@@ -376,7 +381,7 @@ export default function InterviewPage() {
         <div className="glass-panel mt-6 flex flex-col items-center rounded-2xl px-6 py-14 text-center">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
           <p className="mt-4 text-[15px] font-medium text-foreground">{STAGES[Math.min(STAGES.length - 1, Math.floor(elapsed / 14))]}</p>
-          <p className="mt-1.5 text-[12.5px] tabular-nums text-muted-foreground">已用 {elapsed} 秒，一般一分钟左右（提取完还要逐项核对）。可以先去别的页面，提取完会存进这里的历史记录</p>
+          <p className="mt-1.5 text-[12.5px] tabular-nums text-muted-foreground">已用 {elapsed} 秒。先整理前采纪要再提取档案：几千字一两分钟，几万字的长录音要分段整理，可能要五六分钟。可以先去别的页面，做完会存进这里的历史记录</p>
         </div>
       )}
 
@@ -446,6 +451,8 @@ export default function InterviewPage() {
             )}
           </div>
 
+          {extraction.minutes && <MinutesPanel minutes={extraction.minutes} />}
+
           <ReviewPanel
             extraction={extraction}
             existing={existing}
@@ -510,7 +517,7 @@ export default function InterviewPage() {
           <label className="flex cursor-pointer items-start gap-2.5 text-[13px] text-foreground">
             <input type="checkbox" checked={keepNotes} onChange={(e) => setKeepNotes(e.target.checked)} className="mt-0.5 h-4 w-4 accent-primary" />
             <span>
-              把前采原文也存进档案
+              把前采原文{extraction.minutes ? "和前采纪要" : ""}也存进档案
               <span className="block text-[12px] text-muted-foreground">以后再补前采会接在后面；随时可以在档案编辑页删掉</span>
             </span>
           </label>

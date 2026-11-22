@@ -175,7 +175,8 @@ describe('页面接线', () => {
     expect(page).toMatch(/exclusionsOf\(extraction, drafts, highlightOn\)/);
     expect(page).toMatch(/residualMentions\(/);
     expect(page).toContain('去掉这句');
-    expect(page).toMatch(/notes: keepNotes \? source : "",\s*excluded,/);
+    // 2026-11-22：存档的前采资料 = 原文 + 前采纪要
+    expect(page).toMatch(/notes: keepNotes \? \[source, extraction\.minutes \? renderMinutes\(extraction\.minutes\) : ""\]\.filter\(Boolean\)\.join\("\\n\\n"\) : "",[\s\S]{0,120}excluded,/);
   });
 
   it('写入接口把排除清单合并进 taboo_settings，不冲掉原来的禁忌设置', () => {

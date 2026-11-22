@@ -14,11 +14,19 @@
  * 模型只负责"读懂"，校验和清洗都在 parseExtraction 里做——模型偶尔会不守规矩。
  */
 import { PROFILE_FIELDS, PROFILE_SECTIONS, type ProfileFieldSpec } from './profile-fields';
+import type { InterviewMinutes } from './interview-minutes';
 
-/** 一次最多读这么多字。再长就请用户删掉寒暄、只留问答部分 */
-export const MAX_SOURCE_CHARS = 20_000;
+/**
+ * 一次最多读这么多字。再长就请用户删掉寒暄、只留问答部分。
+ * 2026-11-22 产品方：从 2 万调到 10 万，一小时以上的录音转写也能整段建档。
+ * 提取和核对各把全文发一次给「开物」（claude-sonnet-4-6，约 20 万 token 上下文），10 万字在范围内；
+ * 页面粘贴走 lib/safe-post 压缩分块（单次请求总量上限 2MB），10 万字约 300KB，够用。
+ */
+export const MAX_SOURCE_CHARS = 100_000;
 /** 太短的不值得调一次模型，多半是贴错了 */
 export const MIN_SOURCE_CHARS = 30;
+/** 一次提取最多给几条前采要点（2026-11-22 从 8 条放宽：长录音的故事和细节不能只剩 8 句） */
+export const MAX_EXTRACTED_HIGHLIGHTS = 15;
 
 export const INTERVIEW_TASK_TYPE = '前采建档';
 
@@ -56,6 +64,8 @@ export interface Extraction {
   missing: { key: FieldKey; label: string; question: string }[];
   /** 逐项核对跑过了（没跑成时为 false，页面上照旧只看"依据对不对得上"） */
   checked?: boolean;
+  /** 前采纪要（2026-11-22）：录音转写清洗、分段整理后的纪要，档案字段从它提取；旧记录没有 */
+  minutes?: InterviewMinutes;
 }
 
 const SPEC = new Map(PROFILE_FIELDS.map((f) => [f.key, f]));
@@ -110,19 +120,21 @@ function fieldLineBase(f: ProfileFieldSpec): string {
  * 发给模型的整段提示词。
  * 字段清单从 PROFILE_SECTIONS 现算——档案加字段、改选项，提示词自动跟上。
  */
-export function buildExtractionPrompt(source: string): string {
+export function buildExtractionPrompt(source: string, fromMinutes = false): string {
   const fields = PROFILE_SECTIONS.map((s) => `【${s.title}】\n${s.fields.map(fieldLine).join('\n')}`).join('\n\n');
   return `【任务：前采建档】这一次不写文案、不做分析，只做信息提取。
 
-下面是编导对一位客户（商家/博主）做的前采记录，可能是问答、聊天记录或录音转写，口语、错别字都可能有。
+${fromMinutes
+    ? '下面是编导前采整理好的纪要：每条先是整理后的一句话，括号里「」中是客户原话。纪要标了【待核对】的条目只能作参考，不能当成确定的事实填进档案。'
+    : '下面是编导对一位客户（商家/博主）做的前采记录，可能是问答、聊天记录或录音转写，口语、错别字都可能有。'}
 请从中提取这个客户的信息，填进账号档案。
 
 ## 规则（必须遵守）
 1. **只填原文里说到的**。原文没提到的字段，直接不写，不要推测、不要按行业常识补。
-2. 每个字段都给 evidence：从原文里**原样复制**的一小段话（不超过 60 字），证明这个值是从哪来的。原文里的双引号一律换成「」，不然 JSON 会坏。
+2. 每个字段都给 evidence：${fromMinutes ? '从纪要括号里的客户原话中**原样复制**' : '从原文里**原样复制**'}的一小段话（不超过 60 字），证明这个值是从哪来的。原文里的双引号一律换成「」，不然 JSON 会坏。
 3. 单选题只能原样填给定选项之一；对不上就不填，并把它放进 missing。
 4. 手机号、微信号、身份证号、详细门牌地址一律不写。
-5. highlights：档案字段装不下、但做账号定位用得上的信息——老板经历、店的故事、招牌产品、真实数据、客户的原话金句。每条一句话，最多 8 条。
+5. highlights：档案字段装不下、但做账号定位和内容创作用得上的信息——老板经历、店的故事、招牌产品、真实数据、客户的原话金句、能拍的场景。每条一句话，最多 ${MAX_EXTRACTED_HIGHLIGHTS} 条，挑最具体、最能用进内容的。
 6. missing：原文没问到、但对账号定位最重要的字段，最多 6 个，每个给一句编导下次回访可以直接问客户的大白话问题。
 7. profile_name：店名或账号名；原文没有就用"行业+城市/人名"起一个，比如"老张汽修"。
 
@@ -259,7 +271,7 @@ export function parseExtraction(raw: string, source: string): Extraction {
   const order = new Map(PROFILE_FIELDS.map((f, i) => [f.key, i]));
   fields.sort((a, b) => order.get(a.key)! - order.get(b.key)!);
 
-  const highlights = toStringList(data?.highlights).map((h) => clip(scrubSensitive(h), 150)).slice(0, 8);
+  const highlights = toStringList(data?.highlights).map((h) => clip(scrubSensitive(h), 150)).slice(0, MAX_EXTRACTED_HIGHLIGHTS);
 
   const filled = new Set(fields.map((f) => f.key));
   const missing: Extraction['missing'] = [];
@@ -329,10 +341,39 @@ export function sanitizeExtraction(data: unknown): Extraction {
   return {
     profileName: typeof d.profileName === 'string' ? clip(scrubSensitive(d.profileName.trim()), 30) : '',
     fields,
-    highlights: toStringList(d.highlights).map((h) => clip(scrubSensitive(h), 150)).slice(0, 12),
+    highlights: toStringList(d.highlights).map((h) => clip(scrubSensitive(h), 150)).slice(0, MAX_EXTRACTED_HIGHLIGHTS),
     missing,
     ...(d.checked === true ? { checked: true } : {}),
+    // 前采纪要随历史保存（修改对话、写入档案都会再存一次），清洗时不能丢
+    ...(sanitizeMinutesShape(d.minutes) ? { minutes: sanitizeMinutesShape(d.minutes)! } : {}),
   };
+}
+
+/** 前端传回来的前采纪要：只认结构、截长度、去敏感信息（话题定义在 lib/interview-minutes） */
+function sanitizeMinutesShape(data: unknown): InterviewMinutes | null {
+  if (!data || typeof data !== 'object') return null;
+  const m = data as Record<string, unknown>;
+  if (!Array.isArray(m.sections)) return null;
+  const speakers: Record<string, string> = {};
+  if (m.speakers && typeof m.speakers === 'object') {
+    for (const [k, v] of Object.entries(m.speakers as Record<string, unknown>)) {
+      if (typeof v === 'string' && k.trim()) speakers[clip(k.trim(), 12)] = clip(v.trim(), 8);
+    }
+  }
+  const sections = m.sections.slice(0, 20).flatMap((s) => {
+    const o = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
+    if (typeof o.key !== 'string' || typeof o.title !== 'string' || !Array.isArray(o.items)) return [];
+    const items = o.items.slice(0, 200).flatMap((it) => {
+      const i = (it && typeof it === 'object' ? it : {}) as Record<string, unknown>;
+      const text = typeof i.text === 'string' ? clip(scrubSensitive(i.text.trim()), 200) : '';
+      if (!text) return [];
+      return [{ text, quote: typeof i.quote === 'string' ? clip(scrubSensitive(i.quote.trim()), 120) : '', unverified: i.unverified === true }];
+    });
+    return [{ key: clip(o.key, 20), title: clip(o.title, 20), items }];
+  });
+  if (!sections.length) return null;
+  const segments = typeof m.segments === 'number' && m.segments > 0 ? Math.min(50, Math.round(m.segments)) : 1;
+  return { speakers, sections, segments };
 }
 
 // ---------------------------------------------------------------- 逐项核对
@@ -512,7 +553,7 @@ export function parseRevision(raw: string, source: string): Revision {
     .filter((k): k is FieldKey => typeof k === 'string' && SPEC.has(k as FieldKey) && !setKeys.has(k as FieldKey));
 
   const highlights = Array.isArray(data?.highlights)
-    ? toStringList(data.highlights).map((h) => clip(scrubSensitive(h), 150)).slice(0, 8)
+    ? toStringList(data.highlights).map((h) => clip(scrubSensitive(h), 150)).slice(0, MAX_EXTRACTED_HIGHLIGHTS)
     : null;
   const profileName =
     typeof data?.profile_name === 'string' && data.profile_name.trim() ? clip(scrubSensitive(data.profile_name.trim()), 30) : null;
@@ -559,7 +600,8 @@ export function canMerge(key: FieldKey): boolean {
 
 /** 前采原文存进档案时的上限：够定位参考，又不至于把一行撑得太大 */
 export const MAX_STORED_NOTES = MAX_SOURCE_CHARS;
-const MAX_HIGHLIGHTS = 12;
+/** 档案里存的前采要点上限（新的排前面）；2026-11-22 随一次提取 15 条放宽到 20 */
+const MAX_HIGHLIGHTS = 20;
 
 /** 新的一轮前采接在后面，按日期隔开；太长时丢掉最早的 */
 export function appendNotes(prev: unknown, next: string, now = new Date()): string {
@@ -570,7 +612,7 @@ export function appendNotes(prev: unknown, next: string, now = new Date()): stri
   return all.length > MAX_STORED_NOTES ? all.slice(all.length - MAX_STORED_NOTES) : all;
 }
 
-/** 要点一行一条，去重；新的排前面，最多留 12 条 */
+/** 要点一行一条，去重；新的排前面，最多留 MAX_HIGHLIGHTS 条 */
 export function mergeHighlights(prev: unknown, next: string[]): string {
   const old = typeof prev === 'string' ? prev.split('\n').map((x) => x.trim()).filter(Boolean) : [];
   return Array.from(new Set([...next, ...old])).slice(0, MAX_HIGHLIGHTS).join('\n');
