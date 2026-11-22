@@ -23,13 +23,12 @@ import { LearningCard } from '@/components/preferences/LearningCard';
 import { PlanThisWeek } from '@/components/dashboard/PlanThisWeek';
 import { GuideCard } from '@/components/guide/GuideCard';
 import { onProgressChanged } from '@/lib/progress-events';
-import { PendingMetrics } from '@/components/dashboard/PendingMetrics';
 import { AgentRecruitBanner } from '@/components/agent/AgentRecruitBanner';
 import { useCollapsed } from '@/lib/home-prefs';
 import { apiCallWithNotify } from '@/lib/api-client';
 import {
   FileText, Lightbulb, Film, CheckCircle, Tag, Target, Award, BookOpen,
-  ChevronRight, ChevronDown, Clock, Crown, User, History,
+  ChevronRight, ChevronDown, Clock, Crown, User, History, LayoutGrid,
   ClipboardList, Stethoscope, Rocket, Wallet, LayoutList, Sparkles, FileSearch, Clapperboard, Shuffle, Bookmark, Compass, CalendarRange,
   type LucideIcon,
 } from "lucide-react";
@@ -249,8 +248,6 @@ export default function DashboardPage() {
   const [profile, setProfile] = useState<any>(null);
   const [recent, setRecent] = useState<RecentItem[]>([]);
   const [works, setWorks] = useState<Work[]>([]);
-  /** 已发布的作品，只给「待录数据」用（works 只放还没做完的） */
-  const [published, setPublished] = useState<Work[]>([]);
   const [loading, setLoading] = useState(true);
   /** 这个档案下已有的定位类型，用来算「先打地基」还差几步 */
   const [posTypes, setPosTypes] = useState<string[]>([]);
@@ -332,7 +329,8 @@ export default function DashboardPage() {
    * 打开首页时取一次，侧边栏切换档案时再取一次。
    */
   const loadProfileWork = async () => {
-    const [historyData, workList, groupCounts, shootList, publishedList] = await Promise.all([
+    // 已发布的作品（待录数据、上周数据、时间线）改由外壳共用状态取（components/shell/shellStatus），这里不再重复取
+    const [historyData, workList, groupCounts, shootList] = await Promise.all([
       apiCallWithNotify<any[]>(
         `/api/script-history?taskType=all&limit=6${profileHistoryQuery(getActiveProfileId())}`,
         {},
@@ -341,13 +339,10 @@ export default function DashboardPage() {
       listWorks(10),
       workGroupCounts(),
       listWorksPage({ group: "toShoot", limit: 1 }).catch(() => [] as Work[]),
-      // 已发布的作品，给「待录数据」用（整改 B1）
-      listWorksPage({ group: "published", limit: 20 }).catch(() => [] as Work[]),
     ]);
 
     // 只展示还没做完的：做完的作品留在「全部」里，不占首页
     setWorks(workList.filter((w) => !w.is_done).slice(0, 4));
-    setPublished(publishedList);
     // 「今天拍什么」：内容做完、还没拍的。数量用数据库计数；拿不到时退回按最近这些作品数
     const ready = shootList.length ? shootList : workList.filter((w) => progressGroup(w) === "toShoot");
     setToShoot({ count: groupCounts?.toShoot ?? ready.length, first: ready[0]?.title ?? null });
@@ -448,12 +443,11 @@ export default function DashboardPage() {
           toShoot={toShoot}
           activeCount={activeCount}
           setup={{ done: setupState.done, total: setupState.total }}
-          quota={quota ? { monthUsed: quota.monthUsed, tightest: quota.tightest } : null}
           // 档案还没回来时占个位，别闪一下「创建档案」再变
           profileSwitch={loading ? (
             <span className="block h-9 w-28 animate-pulse rounded-xl bg-white/20" />
           ) : (
-            <ProfileQuickSwitch loading={loading} hasProfile={!!profile} />
+            <ProfileQuickSwitch loading={loading} hasProfile={!!profile} onHero />
           )}
         />
         {!loading && !profile && (
@@ -464,14 +458,8 @@ export default function DashboardPage() {
             交给右下角的助理（替掉原来那条一句话条）。放在问候语下面，首屏第一眼就能看到 */}
         <HomeChatBox />
 
-        {/* 新手引导（新老用户都有）：现在处于什么阶段、下一步做什么、几条建议。随数据实时变，见 lib/guide */}
-        <GuideCard />
-
-        {/* 我的创作偏好：最近又学到几条新习惯（lib/preferences），没有新的就不出现 */}
-        <PreferenceNews />
-        <LearningCard />
-
-        {/* 首屏三件事：接着上次 / 导入文案审稿 / 今天拍什么（2026-10-03） */}
+        {/* 数据区（2026-11-23 方案一）：首屏三件事（接着上次 / 导入文案审稿 / 今天拍什么，2026-10-03）
+            并进四张数据卡，下面是「要你处理」和「上周发的 N 条」。见 components/dashboard/QuickStart */}
         <QuickStart
           loading={loading}
           resume={
@@ -484,22 +472,30 @@ export default function DashboardPage() {
           toShoot={toShoot}
         />
 
-        {/* 本周要发：计划在 7 天内、还没发的作品（体检 F2）；没有就不出现 */}
+        {/* 本周创作时间线：前 2 天 + 今天 + 后 4 天（体检 F2「本周要发」改成设计稿的时间线，永远显示） */}
         <PlanThisWeek works={works} />
 
-        {/* 待录数据：发完超过一天还没录 3 个数的作品（整改 B1）；没有就不出现 */}
-        <PendingMetrics
-          works={published}
-          onSaved={(id, metrics) => setPublished((prev) => prev.map((x) => (x.id === id ? { ...x, metrics } : x)))}
-        />
-
-        {/* 更多（整改 A1）：今日看板、学习与计划默认收起，首屏留给主动作。收起时组件照样挂着 */}
+        {/*
+          全部板块与工具（2026-11-23 产品方拍板第七节第 1 条）：首屏只留横幅、指令条、数据区和时间线；
+          新手引导、创作偏好、今日看板、学习与计划、收藏的素材、开始创作 6 步、先打地基、更多工具、接着上次、额度与次数包
+          都收进这里，默认收起，收起时组件照样挂着（白噪音不断）。
+          「待录数据」并进了「要你处理」（components/shell/todos），点「录数据」去创作进度录。
+        */}
         <details className="group mb-5">
-          <summary className="glass-panel flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 text-[13px] text-muted-foreground hover:text-foreground">
-            <span>更多 · 今日看板、学习与计划、收藏的素材</span>
-            <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
+          <summary className="glass-panel flex cursor-pointer list-none items-center gap-3 rounded-[20px] px-[18px] py-3.5 text-[13px] text-muted-foreground hover:text-foreground">
+            <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden />
+            <b className="font-semibold text-foreground">全部板块与工具</b>
+            <span className="hidden truncate sm:inline">开始创作 6 步 · 先打地基 · 更多工具 · 今日看板 · 学习与计划 · 额度与次数包</span>
+            <ChevronDown className="ml-auto h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
           </summary>
           <div className="mt-4">
+        {/* 新手引导（新老用户都有）：现在处于什么阶段、下一步做什么、几条建议。随数据实时变，见 lib/guide */}
+        <GuideCard />
+
+        {/* 我的创作偏好：最近又学到几条新习惯（lib/preferences），没有新的就不出现 */}
+        <PreferenceNews />
+        <LearningCard />
+
         {/* 今日看板：时钟 + 待办 + 白噪音。可以收起（按账号记）；收起时组件照样挂着，白噪音不断 */}
         {todayCollapsed !== null && (
           <div className="mb-5">
@@ -538,10 +534,8 @@ export default function DashboardPage() {
         </details>
             {/* 收藏的好内容（2026-10-02）：从右栏收进「更多」（整改 A1），首屏只留操作区 */}
             <LibraryCard />
-          </div>
-        </details>
 
-        <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
+        <div className="mt-5 grid gap-5 lg:grid-cols-[1.35fr_1fr]">
           {/* 左：开始创作 */}
           <section>
             <h2 className="mb-1 text-[15px] font-semibold tracking-tight text-foreground">
@@ -824,6 +818,8 @@ export default function DashboardPage() {
             </section>
           </aside>
         </div>
+          </div>
+        </details>
         {/* 成为代理人的小提示（2026-10-28）：只对还不是代理的用户显示，可关掉 */}
         <AgentRecruitBanner />
       </div>

@@ -21,7 +21,12 @@ interface ProfileRow {
   [key: string]: unknown;
 }
 
-export function ProfileQuickSwitch({ loading, hasProfile }: { loading: boolean; hasProfile: boolean }) {
+/** onHero：放在首页紫色横幅里时用半透明白按钮（.hero-glass），否则浅底上的玻璃卡 */
+export function ProfileQuickSwitch({ loading, hasProfile, onHero = false }: { loading: boolean; hasProfile: boolean; onHero?: boolean }) {
+  const btn = onHero
+    ? "hero-glass flex items-center gap-2 rounded-xl px-4 py-2 text-[13px]"
+    : "glass-panel glass-interactive flex items-center gap-2 rounded-xl px-4 py-2 text-[13px]";
+  const icon = onHero ? "text-white/80" : "text-muted-foreground";
   const [open, setOpen] = useState(false);
   const [profiles, setProfiles] = useState<ProfileRow[] | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -83,9 +88,9 @@ export function ProfileQuickSwitch({ loading, hasProfile }: { loading: boolean; 
     return (
       <Link
         href="/dashboard/profiles/new"
-        className="glass-panel glass-interactive flex items-center gap-2 rounded-xl px-4 py-2 text-[13px]"
+        className={btn}
       >
-        <Plus className="h-4 w-4 text-muted-foreground" />
+        <Plus className={`h-4 w-4 ${icon}`} />
         创建档案
       </Link>
     );
@@ -104,11 +109,11 @@ export function ProfileQuickSwitch({ loading, hasProfile }: { loading: boolean; 
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-haspopup="listbox"
-        className="glass-panel glass-interactive flex items-center gap-2 rounded-xl px-4 py-2 text-[13px]"
+        className={btn}
       >
-        <User className="h-4 w-4 text-muted-foreground" />
+        <User className={`h-4 w-4 ${icon}`} />
         {loading ? "档案" : "切换档案"}
-        <ChevronDown className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown className={`h-3.5 w-3.5 ${icon} transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {/*

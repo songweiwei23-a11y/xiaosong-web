@@ -1,77 +1,56 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays } from "lucide-react";
-import { plannedThisWeek, planLabel, startOfDay, type PlanItem } from "@/lib/publish-plan";
+import { useState } from "react";
+import { startOfDay, type PlanItem } from "@/lib/publish-plan";
+import { useShellStatus } from "@/components/shell/shellStatus";
+import { Card, CardHeader, TimelineLegend, WeekTimeline, type DayState, type TimelineDay } from "@/components/kit";
 
 const DAY = 86_400_000;
+const WEEKDAY = ["日", "一", "二", "三", "四", "五", "六"];
 
 /**
- * 首页「本周要发」（体检 F2）：计划在 7 天内、还没发的作品。没有就不出现。
+ * 首页「本周创作时间线」（体检 F2 的「本周要发」，2026-11-23 方案一阶段 3 改成设计稿的时间线）。
  *
- * 2026-11-22 方案一：从一张列表改成参考图里的「时间线」——今天起往后 7 天排成一条线，
- * 哪天要发就在那天的节点下面写上作品名。一眼看出这周哪几天空着。
+ * 前 2 天 + 今天 + 后 4 天排成一条线：已经发了的打绿勾、今天紫圈、计划发布日玫红点，
+ * 空着的天也画出来——一眼看出这周哪几天没排。原来没有计划就整块不出现，现在永远在。
+ *
+ * 只用真实记录的日期：发布日（published_at）和计划发布日（planned_at）。
+ * 我们没有记「计划哪天拍」，所以图例不写「计划拍」。
  */
 export function PlanThisWeek({ works }: { works: PlanItem[] }) {
-  const items = plannedThisWeek(works);
-  if (!items.length) return null;
+  const { published } = useShellStatus();
+  // 「今天」在这一次打开页面时定下来（渲染时不读时钟）
+  const [today] = useState(() => startOfDay(Date.now()));
 
-  const today = startOfDay(Date.now());
-  const days = Array.from({ length: 7 }, (_, i) => {
+  const days: TimelineDay[] = Array.from({ length: 7 }, (_, k) => {
+    const i = k - 2;
     const at = today + i * DAY;
-    const list = items.filter((w) => startOfDay(new Date(w.planned_at!).getTime()) === at);
     const d = new Date(at + 8 * 3600_000);
-    return { at, i, list, md: `${d.getUTCMonth() + 1}/${d.getUTCDate()}`, label: planLabel(new Date(at).toISOString()) };
+    const label = `${i === 0 ? "今天" : `周${WEEKDAY[d.getUTCDay()]}`} ${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+    const sameDay = (iso?: string | null) => !!iso && startOfDay(Date.parse(iso)) === at;
+    const pub = (published ?? []).find((w) => sameDay(w.published_at));
+    const plan = works.find((w) => w.shoot_status !== "published" && sameDay(w.planned_at));
+    let state: DayState;
+    let note: string;
+    if (pub) { state = i === 0 ? "today" : "done"; note = `已发《${pub.title}》`; }
+    else if (plan) { state = i === 0 ? "today" : i < 0 ? "empty" : "publish"; note = i < 0 ? `计划发《${plan.title}》，还没标已发` : `${i === 0 ? "今天" : ""}发《${plan.title}》`; }
+    else { state = i === 0 ? "today" : "empty"; note = i < 0 ? "没发" : i === 0 ? "今天没排" : "空着，可以补一条"; }
+    return { key: String(at), label, state, note };
   });
 
   return (
-    <section className="glass-panel mb-5 rounded-[20px] p-5">
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h2 className="flex items-center gap-2 text-[15px] font-semibold text-foreground">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/12 text-primary"><CalendarDays className="h-4 w-4" /></span>
-          本周要发
-        </h2>
-        <span className="text-[12px] text-muted-foreground">今天起 7 天 · {items.length} 条</span>
-        <Link href="/dashboard/works" className="ml-auto text-[12px] text-muted-foreground hover:text-primary">去创作进度排日子 ›</Link>
-      </div>
-
-      {/* 手机上七列太挤，整条线横着滚 */}
-      <div className="overflow-x-auto">
-        <div className="relative min-w-[640px]">
-          <span aria-hidden className="absolute left-[7.14%] right-[7.14%] top-[9px] h-[3px] rounded-full bg-foreground/[0.08]" />
-          <ol className="relative grid grid-cols-[repeat(7,minmax(0,1fr))]">
-            {days.map((d) => {
-              const has = d.list.length > 0;
-              return (
-                <li key={d.at} className="flex flex-col items-center px-1.5 text-center">
-                  <span
-                    aria-hidden
-                    className={`box-border h-[21px] w-[21px] rounded-full border-2 ${
-                      d.i === 0
-                        ? "border-[5px] border-primary bg-card"
-                        : has
-                          ? "border-rose-500 bg-rose-500/15"
-                          : "border-border bg-card"
-                    }`}
-                  />
-                  <span className={`mt-2 text-[12px] font-semibold ${d.i === 0 ? "text-primary" : "text-foreground"}`}>
-                    {d.label} <span className="font-normal text-muted-foreground">{d.md}</span>
-                  </span>
-                  {has ? (
-                    d.list.map((w) => (
-                      <span key={w.id} className="mt-1 line-clamp-2 text-[11.5px] leading-snug text-muted-foreground" title={w.title}>
-                        发《{w.title}》
-                      </span>
-                    ))
-                  ) : (
-                    <span className="mt-1 text-[11.5px] text-muted-foreground/80">{d.i === 0 ? "今天没排" : "空着"}</span>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      </div>
-    </section>
+    <Card className="mb-4 px-5 py-[18px]">
+      <CardHeader
+        title="本周创作时间线"
+        right={
+          <>
+            <TimelineLegend items={[["bg-emerald-500", "已发布"], ["bg-primary", "今天"], ["bg-rose-500", "计划发布"]]} />
+            <Link href="/dashboard/works" className="ml-3 hover:text-primary">去创作进度排日子 ›</Link>
+          </>
+        }
+      />
+      <WeekTimeline days={days} />
+    </Card>
   );
 }

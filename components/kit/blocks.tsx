@@ -178,13 +178,13 @@ export function WeekTimeline({ days }: { days: TimelineDay[] }) {
   );
 }
 
-/** 时间线图例 */
-export function TimelineLegend() {
-  const it = [
+/** 时间线图例；页面按自己有的数据传（比如只记了发布日、没记拍摄日，就不写「计划拍」） */
+export function TimelineLegend({ items }: { items?: readonly (readonly [string, string])[] }) {
+  const it = items ?? ([
     ["bg-emerald-500", "已完成"],
     ["bg-primary", "今天 / 计划拍"],
     ["bg-rose-500", "要发布"],
-  ] as const;
+  ] as const);
   return (
     <span className="flex items-center gap-3.5 text-[11.5px] text-muted-foreground">
       {it.map(([c, t]) => (

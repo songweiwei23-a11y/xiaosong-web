@@ -92,6 +92,8 @@ export function HomeChatBox() {
   const [webMode, setWebMode] = useState<WebMode>("auto");
   const [research, setResearch] = useState(false);
   const [error, setError] = useState("");
+  /** 指令条是否展开（点进去、写了字、带了附件或开了深度研究时展开） */
+  const [focused, setFocused] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
@@ -145,43 +147,64 @@ export function HomeChatBox() {
 
   const modes: { key: Mode; label: string }[] = agentOn ? [{ key: "chat", label: "自由对话" }, { key: "agent", label: "让助理去做" }] : [];
 
+  /*
+   * 2026-11-23 界面还原阶段 3（方案一，产品方拍板第七节第 1 条）：首页对话框改成大横幅下面的一条「问开物」指令条——
+   * 平时只占一行（图标、输入、对话方式、发送），首屏照样第一眼能看到；
+   * 点进去或已经写了字，才展开附件、联网、深度研究、今天的建议和快捷问法，功能一样不少。
+   */
+  const expanded = focused || text.trim().length > 0 || files.length > 0 || research;
+
   return (
-    <div className="mb-6">
-      <TodayStrip agentOn={agentOn} />
-      <div className="glass-panel rounded-2xl border border-border px-3 pb-2.5 pt-3 focus-within:border-primary/60 sm:px-4">
-        {modes.length > 0 && (
-          <div className="mb-2 flex gap-1.5" role="tablist" aria-label="对话方式">
-            {modes.map((m) => (
-              <button
-                key={m.key}
-                type="button"
-                role="tab"
-                aria-selected={mode === m.key}
-                onClick={() => { setMode(m.key); setError(""); }}
-                className={`rounded-lg border px-2.5 py-1 text-[12px] ${mode === m.key ? "border-primary/50 bg-primary/12 text-primary" : "border-border text-muted-foreground hover:text-foreground"}`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-        )}
-        <textarea
-          ref={input}
-          value={text}
-          onChange={(e) => { setText(e.target.value); setError(""); }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              send();
-            }
-          }}
-          rows={2}
-          placeholder={mode === "chat" && research ? "写下要研究的问题，到自由对话页选好深度再开始" : PLACEHOLDER[mode]}
-          aria-label={mode === "chat" ? "问自由对话" : "告诉助理你想做什么"}
-          className="block max-h-[200px] w-full resize-none bg-transparent text-[14px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
-        />
-        {mode === "chat" && files.length > 0 && (
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
+    <div
+      className="mb-5"
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false); }}
+    >
+      <div className={`glass-panel rounded-2xl px-3 transition-colors focus-within:border-primary/60 sm:pl-4 ${expanded ? "pb-2.5 pt-2.5" : "py-1.5"}`}>
+        <div className="flex items-center gap-2.5">
+          <Sparkles className="h-[18px] w-[18px] shrink-0 text-primary" aria-hidden />
+          <textarea
+            ref={input}
+            value={text}
+            onChange={(e) => { setText(e.target.value); setError(""); }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                send();
+              }
+            }}
+            rows={expanded ? 2 : 1}
+            placeholder={mode === "chat" && research ? "写下要研究的问题，到自由对话页选好深度再开始" : PLACEHOLDER[mode]}
+            aria-label={mode === "chat" ? "问自由对话" : "告诉助理你想做什么"}
+            className="block max-h-[200px] min-h-[38px] w-full flex-1 resize-none bg-transparent py-2 text-[14px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground"
+          />
+          {modes.length > 0 && (
+            <div className="hidden shrink-0 rounded-[11px] border border-border bg-foreground/[0.03] p-[3px] sm:flex" role="tablist" aria-label="对话方式">
+              {modes.map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === m.key}
+                  onClick={() => { setMode(m.key); setError(""); }}
+                  className={`h-[30px] rounded-lg px-3 text-[12.5px] ${mode === m.key ? "bg-card font-semibold text-primary shadow-[0_1px_3px_rgb(40_30_90_/_0.12)]" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => send()}
+            aria-label={mode === "chat" ? "发送到自由对话" : "发给助理"}
+            className="btn-brand flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+          >
+            <ArrowUp className="h-4 w-4" />
+          </button>
+        </div>
+        {expanded && mode === "chat" && files.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1.5 pl-7">
             {files.map((f, i) => (
               <span key={`${f.name}-${i}`} className="inline-flex max-w-[220px] items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11.5px] text-muted-foreground">
                 <span className="truncate">{f.name}</span>
@@ -192,53 +215,60 @@ export function HomeChatBox() {
             ))}
           </div>
         )}
-        <div className="mt-2 flex items-center gap-1.5">
-          {mode === "chat" && (
-            <>
-              <input ref={picker} type="file" multiple accept={CHAT_FILE_ACCEPT} className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
-              <button type="button" onClick={() => picker.current?.click()} title="附图片或文档一起问" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground">
-                <Paperclip className="h-3.5 w-3.5" />附件
-              </button>
-              <label className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[12px] text-muted-foreground hover:bg-muted">
-                <Globe className="h-3.5 w-3.5" />
-                <select aria-label="联网模式" value={webMode} onChange={(e) => setWebMode(e.target.value as WebMode)} className="bg-transparent text-[12px] outline-none">
-                  <option value="auto">按需联网</option>
-                  <option value="on">本轮联网（扣 1 次）</option>
-                  <option value="off">关闭联网</option>
-                </select>
-              </label>
-              <button
-                type="button"
-                onClick={() => setResearch((v) => !v)}
-                aria-pressed={research}
-                title="深度研究：上网查一圈、读几十个网页，整理成带出处的报告（专业会员、高频会员）"
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] hover:bg-muted ${research ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}
-              >
-                <Telescope className="h-3.5 w-3.5" />深度研究
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => send()}
-            aria-label={mode === "chat" ? "发送到自由对话" : "发给助理"}
-            className="brand-gradient ml-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white"
-          >
-            <ArrowUp className="h-4 w-4" />
-          </button>
-        </div>
+        {expanded && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 pl-6">
+            {modes.length > 0 && (
+              <div className="flex rounded-lg border border-border p-0.5 sm:hidden" role="tablist" aria-label="对话方式（手机）">
+                {modes.map((m) => (
+                  <button key={m.key} type="button" role="tab" aria-selected={mode === m.key} onClick={() => { setMode(m.key); setError(""); }}
+                    className={`rounded-md px-2 py-0.5 text-[12px] ${mode === m.key ? "bg-primary/12 font-semibold text-primary" : "text-muted-foreground"}`}>{m.label}</button>
+                ))}
+              </div>
+            )}
+            {mode === "chat" && (
+              <>
+                <input ref={picker} type="file" multiple accept={CHAT_FILE_ACCEPT} className="hidden" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+                <button type="button" onClick={() => picker.current?.click()} title="附图片或文档一起问" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground">
+                  <Paperclip className="h-3.5 w-3.5" />附件
+                </button>
+                <label className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[12px] text-muted-foreground hover:bg-muted">
+                  <Globe className="h-3.5 w-3.5" />
+                  <select aria-label="联网模式" value={webMode} onChange={(e) => setWebMode(e.target.value as WebMode)} className="bg-transparent text-[12px] outline-none">
+                    <option value="auto">按需联网</option>
+                    <option value="on">本轮联网（扣 1 次）</option>
+                    <option value="off">关闭联网</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setResearch((v) => !v)}
+                  aria-pressed={research}
+                  title="深度研究：上网查一圈、读几十个网页，整理成带出处的报告（专业会员、高频会员）"
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] hover:bg-muted ${research ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  <Telescope className="h-3.5 w-3.5" />深度研究
+                </button>
+              </>
+            )}
+            <span className="ml-auto text-[11.5px] text-muted-foreground">
+              {mode === "chat" ? "发出去后跳到自由对话页接着聊，历史都在那里" : "助理在右下角的面板里干活，派板块前会先列给你确认"}
+            </span>
+          </div>
+        )}
       </div>
       {error && <p className="mt-1.5 text-[12px] text-destructive">{error}</p>}
-      <div className="mt-2.5 flex flex-wrap gap-2">
-        {CHIPS[mode].map((c) => (
-          <button key={c.text} type="button" onClick={() => chip(c)} className="rounded-full border border-border px-3 py-1 text-[12px] text-muted-foreground hover:text-foreground">
-            {c.text}
-          </button>
-        ))}
-      </div>
-      <p className="mt-2 text-[11.5px] text-muted-foreground">
-        {mode === "chat" ? "发出去后跳到自由对话页接着聊，历史都在那里" : "助理在右下角的面板里干活，派板块前会先列给你确认"}
-      </p>
+      {expanded && (
+        <div className="mt-2.5">
+          <TodayStrip agentOn={agentOn} />
+          <div className="flex flex-wrap gap-2">
+            {CHIPS[mode].map((c) => (
+              <button key={c.text} type="button" onClick={() => chip(c)} className="rounded-full border border-border bg-card/70 px-3 py-1 text-[12px] text-muted-foreground hover:border-primary/40 hover:text-foreground">
+                {c.text}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
