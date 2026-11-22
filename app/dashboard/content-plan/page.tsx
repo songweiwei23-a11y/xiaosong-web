@@ -8,6 +8,7 @@ import { CollapsibleSection } from "@/components/form/CollapsibleSection";
 import { INPUT_CLS, TEXTAREA_CLS, GENERATE_BTN, chipCls } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
 import { AccountUpdatesPanel } from "@/components/workspace/AccountUpdatesPanel";
+import { MaterialLibraryPanel } from "@/components/workspace/MaterialLibraryPanel";
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
 import { HistoryPanel, type HistoryItem } from "@/components/workspace/HistoryPanel";
@@ -247,6 +248,7 @@ export default function ContentPlanPage() {
           </CollapsibleSection>
 
           <AccountUpdatesPanel profileId={(profile?.id as string | undefined) ?? null} />
+          <MaterialLibraryPanel profileId={(profile?.id as string | undefined) ?? null} />
 
           <CollapsibleSection title="按哪个账号来" defaultOpen>
             {ctxLoading ? (

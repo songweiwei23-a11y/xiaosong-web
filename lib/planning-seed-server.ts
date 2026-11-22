@@ -8,6 +8,7 @@ import type { AccountUpdate } from './account-updates';
 import { extractInventory, inventoryHash, inventoryPrompt, inventorySource, mergeInventories, mergeUpdates, parseInventoryReply, readInventory, INVENTORY_VERSION } from './planning-inventory';
 import { renderSeedBlock, samplePlanningSeeds, seedLine, seedSignature, type PlanningInventory } from './planning-matrix';
 import { PLANNING_SEED_FALLBACK } from './planning-seed-slot';
+import { applyCuration, readCuration, type InventoryCuration } from './planning-curation';
 import { scheduleRowsOf } from './script-route';
 import { VIRAL_ELEMENTS, elementsFitting } from './viral-elements';
 import type { PlanningHistoryEntry } from './planning-history';
@@ -15,17 +16,31 @@ import type { PlanningHistoryEntry } from './planning-history';
 export const SEED_VERSION = 'planning-seed@v1';
 export const planningSeedEnabled = () => process.env.PLANNING_SEED_ENABLED !== '0';
 
-/** 盘点缓存：档案相关字段没变就直接用；变了（或没有）就程序拆 + 一次模型补全，再存回去 */
+interface InventoryRow { profile_hash?: string; inventory?: unknown; curation?: unknown }
+
+/** 读这个档案的盘点行（select *：curation 列没建时也读得出来）；表没建、读失败返回 null */
+async function readInventoryRow(db: SupabaseClient, userId: string, profileId: string): Promise<InventoryRow | null> {
+  try {
+    const { data, error } = await db.from('planning_inventories').select('*').eq('profile_id', profileId).eq('user_id', userId).maybeSingle();
+    return error ? null : (data as InventoryRow | null);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 盘点缓存：档案相关字段没变就直接用；变了（或没有）就程序拆 + 一次模型补全，再存回去。
+ * 重做时只写 profile_hash、inventory，不带 curation 列：upsert 只改写带上的列，编导在素材库里的改动原样留着。
+ */
 export async function loadOrBuildInventory(
   db: SupabaseClient, userId: string, profileId: string, profile: Record<string, unknown>,
   ask: (prompt: string) => Promise<string | null>,
-): Promise<{ inventory: PlanningInventory; built: boolean }> {
+): Promise<{ inventory: PlanningInventory; built: boolean; curation: InventoryCuration }> {
   const hash = inventoryHash(profile);
-  try {
-    const { data } = await db.from('planning_inventories').select('profile_hash,inventory').eq('profile_id', profileId).eq('user_id', userId).maybeSingle();
-    const cached = data && (data as { profile_hash?: string }).profile_hash === hash ? readInventory((data as { inventory?: unknown }).inventory) : null;
-    if (cached) return { inventory: cached, built: false };
-  } catch { /* 读不到缓存：照常现做 */ }
+  const row = await readInventoryRow(db, userId, profileId);
+  const curation = readCuration(row?.curation);
+  const cached = row && row.profile_hash === hash ? readInventory(row.inventory) : null;
+  if (cached) return { inventory: cached, built: false, curation };
   const base = extractInventory(profile);
   const source = inventorySource(profile);
   const reply = source.length > 40 ? await ask(inventoryPrompt(source)).catch(() => null) : null;
@@ -33,7 +48,39 @@ export async function loadOrBuildInventory(
   try {
     await db.from('planning_inventories').upsert({ profile_id: profileId, user_id: userId, profile_hash: hash, inventory: { ...inventory, version: INVENTORY_VERSION }, updated_at: new Date().toISOString() });
   } catch { /* 存不了下次再做 */ }
-  return { inventory, built: true };
+  return { inventory, built: true, curation };
+}
+
+/**
+ * 素材库面板读的那份：缓存还对得上档案就用缓存（含模型补全）；对不上或没有就先给程序拆的一版（不调模型），
+ * 下次生成方向、规划时会重做完整盘点。curationReady=false 表示 curation 列还没建（迁移没执行），面板只读。
+ */
+export async function loadLibraryBase(db: SupabaseClient, userId: string, profileId: string, profile: Record<string, unknown>) {
+  const row = await readInventoryRow(db, userId, profileId);
+  const cached = row && row.profile_hash === inventoryHash(profile) ? readInventory(row.inventory) : null;
+  return {
+    base: cached ?? extractInventory(profile),
+    fresh: !!cached,
+    exists: !!row,
+    curationReady: !row || 'curation' in row,
+    curation: readCuration(row?.curation),
+  };
+}
+
+/** 存编导的改动。没有盘点行时先插一行（profile_hash 留空，下次生成照常重做完整盘点） */
+export async function saveCuration(
+  db: SupabaseClient, userId: string, profileId: string, profile: Record<string, unknown>, curation: InventoryCuration, exists: boolean,
+): Promise<{ ok: boolean; message?: string }> {
+  const now = new Date().toISOString();
+  const { error } = exists
+    ? await db.from('planning_inventories').update({ curation, curation_updated_at: now }).eq('profile_id', profileId).eq('user_id', userId)
+    : await db.from('planning_inventories').insert({ profile_id: profileId, user_id: userId, profile_hash: '', inventory: { ...extractInventory(profile), version: INVENTORY_VERSION }, curation, curation_updated_at: now, updated_at: now });
+  return error ? { ok: false, message: error.message } : { ok: true };
+}
+
+/** 面板上的缺口：和生成时同一个抽样器、按方向默认 12 个（10 组种子 + 2 个自由位）算 */
+export function libraryGaps(inventory: PlanningInventory) {
+  return samplePlanningSeeds({ inventory, n: 10, elements: [], seed: 'library' }).gaps;
 }
 
 /** 策略卡的倾向（多做 / 少做 / 试过没成）换成抽样权重的原文 */
@@ -64,6 +111,8 @@ export interface PlanningSeedInput {
   history: PlanningHistoryEntry[];
   industryKeys: string[];
   weights?: { more?: string[]; less?: string[]; dropped?: string[] };
+  /** 编导在素材库里的改动：编导确认的当已确认用，不要用的不进抽样 */
+  curation?: InventoryCuration | null;
 }
 
 export interface PlanningSeedOutput {
@@ -75,7 +124,9 @@ export interface PlanningSeedOutput {
 export function buildPlanningSeeds(i: PlanningSeedInput): PlanningSeedOutput {
   const empty = { block: PLANNING_SEED_FALLBACK, info: { spareSeeds: [], seedVersion: SEED_VERSION, seeds: [] } };
   if (!i.inventory) return empty;
-  const { inventory, notes } = mergeUpdates(i.inventory, i.updates);
+  const merged = mergeUpdates(i.inventory, i.updates);
+  const inventory = applyCuration(merged.inventory, i.curation);
+  const notes = merged.notes;
   const elements = elementsFitting(VIRAL_ELEMENTS.map(e => e.id), i.industryKeys).ids
     .map(id => VIRAL_ELEMENTS.find(e => e.id === id)?.name).filter((x): x is string => !!x);
   const monthly = i.taskType === '内容规划';

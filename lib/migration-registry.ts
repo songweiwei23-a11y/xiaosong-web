@@ -392,6 +392,11 @@ export const MIGRATION_REGISTRY: MigrationEntry[] = [
     columns: [],
   },
   {
+    file: "20261123_planning_inventory_curation.sql",
+    tables: [],
+    columns: [{"table":"planning_inventories","column":"curation"},{"table":"planning_inventories","column":"curation_updated_at"}],
+  },
+  {
     file: "admin_logs.sql",
     tables: ["admin_logs"],
     columns: [],
