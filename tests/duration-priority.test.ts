@@ -52,13 +52,13 @@ describe('脚本生成的时长：AI 推荐按默认时长写，设了就按设�
     const rule = scriptLengthRule('30秒');
     expect(rule).toContain('严格按 30秒 写');
     expect(rule).toContain('不超过约 150 字');
-    expect(rule).toContain('口播约 135～150 字');
+    expect(rule).toContain('口播 135～150 字');
     expect(rule).not.toContain('AI');
   });
 
   it('编导设了 90 秒：按 90 秒写，口播约 405～450 字，不是默认区间', () => {
     const rule = scriptLengthRule('90秒');
-    expect(rule).toContain('口播约 405～450 字');
+    expect(rule).toContain('口播 405～450 字');
     expect(rule).not.toContain(AI_SCRIPT_TARGET_TEXT);
   });
 

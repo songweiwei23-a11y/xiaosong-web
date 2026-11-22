@@ -34,8 +34,9 @@ describe('创作模板服从原意：实际页面输入和共享生成器', () =
   it('自动脚本实际分支不发送页面教知识/营销默认模板，保留主线与已选开头', () => {
     const q = actualAutomaticScriptQuery();
     expect(q).toContain(goal); expect(q).toContain(settings.openingLine);
-    expect(q).toContain('至少两条可根据回答继续追问');
-    expect(q).toContain('按现场真实回答');
+    // 2026-11-22 产品方：脚本一律 IP 出镜讲、口播写全，不再写采访主问和受访者占位
+    expect(q).not.toContain('至少两条可根据回答继续追问');
+    expect(q).toContain('【口播写全');
     expect(q).not.toContain('这条视频的目的：变现型');
     expect(q).not.toContain('第1秒：必须');
     expect(q).not.toContain('至少标注3处情绪波点');

@@ -43,7 +43,8 @@ import { buildPlanningSeeds, loadOrBuildInventory, loadStrategyWeights, planning
 import { fillPlanningSeedSlot, PLANNING_SEED_FALLBACK } from '@/lib/planning-seed-slot';
 import { accountUpdatesBlock, UPDATE_SCOPE_BY_TASK, type AccountUpdate } from '@/lib/account-updates';
 import { loadAccountUpdates } from '@/lib/account-updates-load';
-import { HOST_FIRST_RULE, HOST_FIRST_TASKS, userAskedInterview } from '@/lib/host-first';
+import { HOST_FIRST_TASKS, hostFirstRuleFor, userAskedInterview } from '@/lib/host-first';
+import { SCRIPT_FULL_COPY_RULE, SPOKEN_COPY_TASKS } from '@/lib/script-full-copy';
 import { PROFILE_UUID } from '@/lib/profile-history';
 import { prepareWebSearch } from '@/lib/web-search-quota';
 import { difyWebStatus } from '@/lib/dify-web-status';
@@ -177,7 +178,8 @@ export async function POST(req: NextRequest) {
     const explicitCreation = hasExplicitCreationContext(creationSettings);
     // 出镜人自己讲（lib/host-first，2026-11-22）：只看用户本人写的话判断要不要采访，不看 AI 写的方向卡、选题
     const userTyped = (v: unknown) => (typeof v === 'string' ? v : '');
-    const hostFirst = HOST_FIRST_TASKS.has(body.taskType) && !userAskedInterview([
+    // 脚本一律出镜人自己讲、口播写全（2026-11-22 产品方：采访拍不了也不这么做），用户要了采访也一样
+    const hostFirst = body.taskType === '脚本生成' || HOST_FIRST_TASKS.has(body.taskType) && !userAskedInterview([
       creationSettings.userIntent, creationSettings.notes, userTyped(body.inputs?.personalRequirement), userTyped(body.personalRequirements),
       userTyped(body.historyInput?.customGoal), userTyped(body.historyInput?.ideas), userTyped(body.historyInput?.events), userTyped(body.historyInput?.notes),
     ], isPlanningFourOnlyPolicy(creationSettings.routePolicy) ? undefined : creationSettings.tactic);
@@ -280,7 +282,7 @@ export async function POST(req: NextRequest) {
       query += updatesBlock;
       const said = (v: unknown) => (typeof v === 'string' ? v.slice(0, 2000) : '');
       // 用户原话可能在连续设置、个人要求，或页面带来的最初原话里（自由对话 → 方向 → 选题这条链上就是后者）
-      query += factGuardTail(userDonts([creationSettings.userIntent, creationSettings.notes, said(body.inputs?.personalRequirement), said(body.inputs?.originContent), said(body.historyInput?.originContent)]));
+      query += factGuardTail(userDonts([creationSettings.userIntent, creationSettings.notes, said(body.inputs?.personalRequirement), said(body.inputs?.originContent), said(body.historyInput?.originContent)]), { spoken: SPOKEN_COPY_TASKS.has(body.taskType) });
     }
 
     const topicContext = directionSeed ? directionTopicContext(
@@ -460,7 +462,10 @@ export async function POST(req: NextRequest) {
       if (seeded.out) planningSeedInfo = seeded.out.info;
     }
     // 出镜人自己讲的规则放在最后，压过前面材料（方向卡、选题）里的采访安排
-    if (hostFirst && !query.includes(HOST_FIRST_RULE)) query += '\n\n' + HOST_FIRST_RULE;
+    const hostRule = hostFirstRuleFor(body.taskType);
+    if (hostFirst && !query.includes(hostRule)) query += '\n\n' + hostRule;
+    // 广告引流模板不走 buildAdaptiveScriptPrompt，口播写全的规则在这里补上（lib/script-full-copy）
+    if (body.taskType === '脚本生成' && !query.includes(SCRIPT_FULL_COPY_RULE)) query += '\n\n' + SCRIPT_FULL_COPY_RULE;
     difyRequestBody.query = query;
     difyRequestBody.inputs.query = query;
     let continuedWithSameSettings = false;
@@ -469,7 +474,7 @@ export async function POST(req: NextRequest) {
       continuedWithSameSettings = !!requestedTopics && !!previousTopic
         && previousTopic.fingerprint === creationRequestFingerprint(body);
       const continued = topicContext ? query : continueTopicPrompt(previousTopic?.topics ?? [], requestedTopics ?? 0, continuedWithSameSettings ? undefined : query, directionSeed);
-      const nextQuery = hostFirst && !continued.includes(HOST_FIRST_RULE) ? continued + '\n\n' + HOST_FIRST_RULE : continued;
+      const nextQuery = hostFirst && !continued.includes(hostRule) ? continued + '\n\n' + hostRule : continued;
       difyRequestBody.query = nextQuery;
       difyRequestBody.inputs.query = nextQuery;
     }

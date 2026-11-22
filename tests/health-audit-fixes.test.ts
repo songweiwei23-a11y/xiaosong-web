@@ -93,7 +93,7 @@ describe('B03 / C03 自动修正', () => {
   });
   it('自动通道服务端核资格：自己查不出问题不给修；同一份稿子只自动修一次', () => {
     const route = readCode('app/api/fact-fix/route.ts');
-    expect(route).toMatch(/const found = unsupportedFacts\(text, context, \{ light \}\)/);
+    expect(route).toMatch(/const found = unsupportedFacts\(text, context, \{ light, spoken \}\)/);
     expect(route).toMatch(/服务端没查到需要自动修正的地方/);
     expect(route).toMatch(/autoFixed\.has\(key\)[\s\S]{0,120}status: 409/);
   });

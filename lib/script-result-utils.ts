@@ -4,6 +4,7 @@
  * 独立成文件是为了能直接写单测——这些规则要处理历史遗留数据
  * （早期的记录把质量报告拼在正文里），出错会让用户看到脏内容。
  */
+import { withoutPlaceholders } from "./script-full-copy";
 
 /**
  * 质量报告的起始标记，由 lib/quality-checker.ts 的 formatQualityReport 产生。
@@ -189,10 +190,17 @@ export function reviewDraftStats(draft: string): { chars: number; seconds: numbe
   return { ...estimateSpeechStats(draft), estimated: true };
 }
 
+/** 去掉占位、段落名和短的动作提示，剩下出镜人真正念出来的字 */
+export function sayableText(text: string): string {
+  return withoutPlaceholders(text).replace(/【[^】\n]*】/g, "").replace(/[（(][^）)\n]{0,10}[）)]/g, "");
+}
+
 /** 结果的字数统计：整份有多少字，真正要念的有多少字、念多久（念的认不出来就不估时长） */
+
 export function resultStats(text: string): { totalChars: number; spokenChars: number; seconds: number } {
   const total = estimateSpeechStats(text).chars;
-  const spoken = estimateSpeechStats(spokenText(text));
+  // 页面上的口播字数和时长只算出镜人念出来的：占位、【段落名】、（停顿）这类不算（2026-11-22，和服务端 lib/script-repair 同一口径）
+  const spoken = estimateSpeechStats(sayableText(spokenText(text)));
   return { totalChars: total, spokenChars: spoken.chars, seconds: spoken.seconds };
 }
 

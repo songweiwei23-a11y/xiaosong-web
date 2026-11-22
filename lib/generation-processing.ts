@@ -15,12 +15,13 @@ import { sanitizeOutput, stripInternalLeaks } from '@/lib/output-guard';
 import { keepStructureBlock, breakdownDirectionIssues, buildDirectionRepairPrompt, applyDirectionRepair, splitBreakdownResult } from '@/lib/breakdown-templates';
 import { completeVideoReport } from '@/lib/video-report';
 import { CHUNK_TRIGGER_CHARS, fixInChunks, mergeUsage } from '@/lib/fact-fix-chunks';
-import { scriptRepairReason, buildScriptRepairPrompt, acceptScriptRepair, scriptRepairLimited, spokenStep, explicitBudget, trimSpokenStep } from '@/lib/script-repair';
+import { scriptRepairReason, buildScriptRepairPrompt, acceptScriptRepair, scriptRepairLimited, SCRIPT_REPAIR_MAX_ROUNDS, spokenStep, spokenPlaceholders, explicitBudget, trimSpokenStep } from '@/lib/script-repair';
 import { holdUnsupported } from '@/lib/evidence-guard';
 import { reconcileTitleCounts, hasObviousCutoff } from '@/lib/result-reconciliation';
 import { unsupportedFacts } from '@/lib/quality-checks';
 import { FACT_AUTO_FIX_TASKS, autoFactFixLimited, buildFactFixPrompt, fixTooBig } from '@/lib/fact-fix';
 import { needsSentenceRepair, repairReality, sentenceRepairLimited } from '@/lib/reality-repair';
+import { SPOKEN_COPY_TASKS } from '@/lib/script-full-copy';
 import { polishScript, scriptPolishLimited, SCRIPT_POLISH_ENABLED } from '@/lib/script-polish';
 import { repairYears } from '@/lib/years-repair';
 import { cleanRewriteOutput } from '@/lib/canvas';
@@ -91,7 +92,9 @@ export async function processGeneration(
   const factKnown = topicContext ? `${topicContext.constraints}\n${userSaid}`
     : factMaterial ? `${factMaterial}\n${userSaid}` : sourceForReview ? `${query}\n${sourceForReview}` : query;
   // 采访类的问题只在用户确实还没采访时才算（同上面的 boundedIntent：通用规则里的「尚未采访」不能当成用户状态）
-  const factIssues = (t: string) => [...unsupportedFacts(t, factKnown), ...seasonMisstatements(t, Date.now(), factKnown)]
+  // 脚本：IP 照着念的完整文案，示范情节不算编（lib/script-full-copy）
+  const spokenScript = SPOKEN_COPY_TASKS.has(body.taskType);
+  const factIssues = (t: string) => [...unsupportedFacts(t, factKnown, { spoken: spokenScript }), ...seasonMisstatements(t, Date.now(), factKnown)]
     .filter((i) => pendingInterview(boundedIntent) || !/^采访(?:经历|结果)/.test(i));
   const snapshot = (nextStep: number): ProcessingState => ({
     fullResponse, capturedConversationId, capturedMessageId, completionTerminal, usageMetadata, outcome, nextStep,
@@ -149,18 +152,22 @@ export async function processGeneration(
       }
     }],
     ['script_repair', async () => {
+      // 最多修两轮（2026-11-22 产品方：字数实打实）：第一轮补完还差，就拿补过的稿子再补一次；每轮都要比上一轮好才采用
+      for (let round = 1; round <= SCRIPT_REPAIR_MAX_ROUNDS; round++) {
       const repairReason = body.taskType === '脚本生成' && outcome.kind === 'done' && fullResponse.trim() ? scriptRepairReason(fullResponse, creationSettings.duration) : null;
-      if (repairReason && !scriptRepairLimited(userId)) {
-        console.log('[script-repair] 触发:', repairReason, '口播字数:', spokenStep(fullResponse), '时长:', creationSettings.duration || '（未设）');
+      if (!repairReason || scriptRepairLimited(userId)) break;
+      {
+        console.log('[script-repair] 第', round, '轮 触发:', repairReason, '口播字数:', spokenStep(fullResponse), '时长:', creationSettings.duration || '（未设）');
         const repaired = await traced('script_repair', () => askDify(buildScriptRepairPrompt({ text: fullResponse, reason: repairReason, spoken: spokenStep(fullResponse), duration: creationSettings.duration }), userId, searchQuery, { signal: AbortSignal.timeout(180_000) })
           .catch(() => ({ ok: false as const, message: '脚本修复未完成' })));
         const text = repaired.ok ? tidy(cleanRewriteOutput(repaired.text)) : '';
-        const accepted = !!text && acceptScriptRepair(text, creationSettings.duration, spokenStep(fullResponse));
+        const accepted = !!text && acceptScriptRepair(text, creationSettings.duration, spokenStep(fullResponse), spokenPlaceholders(fullResponse));
         console.log('[script-repair] 结果:', repaired.ok ? '返回' : `失败（${repaired.message}）`, '口播字数:', text ? spokenStep(text) : null, '采用:', accepted);
         if (accepted && repaired.ok) {
           usageMetadata = combinedReviewUsage(usageMetadata, repaired.completion.usage ?? {}, 'script_repair_steps');
           fullResponse = text;
-        }
+        } else break;
+      }
       }
       // 修复后口播仍超上限：本地按句裁到预算以内（只删句子，不改字，不新增事实）
       const budgetNow = explicitBudget(creationSettings.duration);
@@ -201,14 +208,14 @@ export async function processGeneration(
             if (!f || !f.ok) return null;
             chunkUsage = mergeUsage(chunkUsage, f.completion.usage ?? {});
             return tidy(cleanRewriteOutput(f.text));
-          }, query);
+          }, query, spokenScript);
           console.log('[fact-fix 分段]', body.taskType, '需修段', r.tried, '采用', r.accepted);
           if (r.accepted) {
             usageMetadata = combinedReviewUsage(usageMetadata, chunkUsage, 'fact_fix_steps');
             fullResponse = tidy(r.text);
           }
         } else if (may) {
-          const fixed = await traced('fact_fix', () => askDify(buildFactFixPrompt({ text: fullResponse, issues: found, context: query }), userId, searchQuery, { signal: AbortSignal.timeout(180_000) })
+          const fixed = await traced('fact_fix', () => askDify(buildFactFixPrompt({ text: fullResponse, issues: found, context: query, spoken: spokenScript }), userId, searchQuery, { signal: AbortSignal.timeout(180_000) })
             .catch(() => ({ ok: false as const, message: '按资料修正未完成' })));
           const text = fixed.ok ? tidy(cleanRewriteOutput(fixed.text)) : '';
           console.log('[fact-fix]', body.taskType, '问题', found.length, '返回', fixed.ok, '修正后问题', text ? factIssues(text).length : '-', '过度改写', text ? fixTooBig(fullResponse, text, found) : '-');

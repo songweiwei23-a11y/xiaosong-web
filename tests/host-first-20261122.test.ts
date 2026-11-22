@@ -75,11 +75,14 @@ describe('源头三：采访模板只看用户本人的话，不看 AI 写的卡
   it('脚本：选题里写着采访、用户没要——改成出镜人自己讲，不写主持人主问和受访者占位', () => {
     const p = buildAdaptiveScriptPrompt({ topic: '县城老板听到报价第一句追问什么', platform: '抖音', duration: 'AI推荐', context: '', source: liveCard, requirements: '', settings: { focusContent: liveCard } });
     expect(p).toContain('不安排采访、街访');
-    expect(p).toContain('用户没有要求采访：改成出镜人自己讲');
+    expect(p).toContain('改成出镜人自己讲');
     expect(p).not.toContain('写主持人主问、至少两条');
     expect(p).not.toContain('【采访落地】');
     const asked = buildAdaptiveScriptPrompt({ topic: 't', platform: '抖音', duration: 'AI推荐', context: '', source: '', requirements: '这条要街头采访三个老板', settings: {} });
-    expect(asked).toContain('写主持人主问、至少两条');
+    // 2026-11-22 产品方：用户要了采访，脚本也不写主持人主问和受访者占位（真去采访拍不了，也不这么做）
+    expect(asked).not.toContain('写主持人主问、至少两条');
+    expect(asked).not.toContain('【采访落地】');
+    expect(asked).toContain('【口播写全');
   });
 });
 
@@ -131,9 +134,11 @@ describe('选题条数：策划剩得少也按要求的条数写', () => {
 describe('服务端统一拼上「出镜人自己讲」', () => {
   it('只看用户本人写的话判断；规则拼在提示词最后；选题续写也带上', () => {
     const src = fs.readFileSync('app/api/dify/stream/route.ts', 'utf8');
-    expect(src).toContain('const hostFirst = HOST_FIRST_TASKS.has(body.taskType) && !userAskedInterview([');
-    expect(src).toContain("query += '\\n\\n' + HOST_FIRST_RULE;");
-    expect(src).toContain("continued + '\\n\\n' + HOST_FIRST_RULE");
+    // 2026-11-22 产品方：脚本一律出镜人自己讲，用户要了采访也一样；规则按板块取（脚本用口播写全的版本）
+    expect(src).toContain("const hostFirst = body.taskType === '脚本生成' || HOST_FIRST_TASKS.has(body.taskType) && !userAskedInterview([");
+    expect(src).toContain('const hostRule = hostFirstRuleFor(body.taskType);');
+    expect(src).toContain("query += '\\n\\n' + hostRule;");
+    expect(src).toContain("continued + '\\n\\n' + hostRule");
     expect(src).toContain('hostFirst, ...planningSeedInfo');
   });
 });

@@ -106,7 +106,7 @@ export interface LocalReport {
 export function localScriptIssues(text: string, ctx: PolishContext, known: string): LocalReport {
   const issues: ScriptIssue[] = [];
   const novel = noiseReport(text, [known]).novel;
-  for (const s of novel.slice(0, 4)) issues.push({ rule: '真实', level: '必须改', quote: s.text, problem: '资料里找不到这个具体细节', fix: '删掉，或换成不依赖它的说法；确实要数字就写【待确认：…】' });
+  for (const s of novel.slice(0, 4)) issues.push({ rule: '真实', level: '必须改', quote: s.text, problem: '资料里找不到这个具体细节', fix: '删掉，或换成不依赖它、能直接念的说法；不写【待确认】这类占位' });
   const spoken = extractPlainCopy(text).split('\n').map((l) => l.trim()).filter(Boolean);
   for (const l of spoken.filter((l) => HYPE.test(l)).slice(0, 2)) issues.push({ rule: '像本人', level: '必须改', quote: l, problem: '营销腔', fix: '换成老板平时会说的话' });
   for (const l of spoken.filter((l) => LECTURE.test(l)).slice(0, 3)) issues.push({ rule: '像本人', level: '建议改', quote: l, problem: '像讲解稿，不像当面说话', fix: '改成对着眼前这个人、指着眼前的东西说' });
@@ -116,7 +116,8 @@ export function localScriptIssues(text: string, ctx: PolishContext, known: strin
   if (ctx.purpose && CTA_OF[ctx.purpose] && tail && !CTA_OF[ctx.purpose].test(tail)) issues.push({ rule: '结尾动作', level: '必须改', quote: spoken.at(-1) ?? '', problem: `结尾没有${ctx.purpose}对应的那个动作`, fix: ctx.purpose === '流量型' ? '只给关注或评论里的一个' : ctx.purpose === '人设型' ? '只给关注或看主页里的一个' : '只给私信、到店、留资里的一个' });
   if (ctx.purpose === '流量型' && /私信|到店|来店|进店|预约|团购/.test(tail)) issues.push({ rule: '结尾动作', level: '必须改', quote: spoken.at(-1) ?? '', problem: '流量型结尾带了成交动作', fix: '只给关注或评论' });
   const holes = spoken.filter((l) => /【(?:待确认|换成|示例)/.test(l)).length;
-  if (spoken.length && holes / spoken.length > 0.3) issues.push({ rule: '能拍', level: '建议改', quote: '', problem: `口播 ${spoken.length} 句里 ${holes} 句是占位，台词被掏空了`, fix: '常识和行业里大家都知道的照常写；只有这家店自己的事实（价格、经历、做法、顾客原话）缺了才占位' });
+  // 2026-11-22 产品方：口播要 IP 能直接照读，一句占位都不留（lib/script-full-copy）
+  if (holes) issues.push({ rule: '能拍', level: '必须改', quote: spoken.find((l) => /【(?:待确认|换成|示例)/.test(l)) ?? '', problem: `口播 ${spoken.length} 句里 ${holes} 句是占位，出镜人念不了`, fix: '按行业典型场景写成能直接念的完整示范台词，硬数字换成能念出口的说法' });
   return { issues, novel: new Set(novel.map((s) => s.key)) };
 }
 
@@ -126,7 +127,7 @@ C 中段有事：推进靠的是事和证据，不是一句接一句讲道理。
 D 像本人：口播是不是出镜人本人当面跟一个人说话：大白话，说手上的、眼前的。点名最不像的几句（像讲解稿、像旁白、像念稿、像广告）。
 E 落点：行动指令前的最后一句，是不是落在看得见的东西上（刚做完的动作、眼前的结果、观众下一步具体怎么做），而不是收成一句道理。
 F 结尾动作：只有一个，和目的对得上（流量型：关注或评论；人设型：关注或看主页；变现型：私信、到店、留资里的一个）。
-G 真实：档案和选题卡里没有的数字、经历、顾客原话、经营承诺，有没有写成真事。
+G 真实：档案和选题卡里没有的精确数字、经营承诺、夸产品的顾客好评，有没有写进去；按行业典型场景写的示范情节和对话不算编。
 H 主角和现实：变现、对比类，变的是这家卖的东西或手艺；有没有一个小改变推出大结论、一次反应推成普遍道理。
 I 能拍：一个人一部手机拍得出来；第 2 步口播和第 3 步分镜台词一字不差（一个镜头里放几句口播是正常的，只查字有没有不一样）。`;
 
@@ -159,7 +160,7 @@ ${text}
 - 只列真正影响质量的，最多 10 条；同一句只列一次。没有问题就输出 {"issues": []}。
 - D 这一条一定要单独看：从第 2 步口播里挑出最不像本人当面说话的 2–3 句（像讲解稿、像旁白、像念稿、在讲道理的），各列一条，不要因为别的问题多就省掉。口播通篇都像聊天才可以不列。
 - level：不改就不能拍、或明显违背选题设计的写「必须改」，其余写「建议改」。
-- fix 只写往哪个方向改，不写示范句；不替顾客、受访者、路人设想他们会说什么、有什么反应、结果怎样。
+- fix 只写往哪个方向改，不写示范句。
 - JSON 字符串里不要用英文双引号，引原句里的引号一律写成「」。
 - quote 必须是原稿里真实存在的一句（第 2 步口播里的优先）；结构缺节点没有对应原句时，quote 写缺口前面那一句。`;
 }
@@ -234,7 +235,7 @@ ${issues.map((i, n) => `${n + 1}. [${i.rule}·${i.level}] ${i.quote ? `「${i.qu
 - 结构缺了节点或关键画面：在点名的那一句里把它补成一两句真实发生的事，事件按选题卡写，不另编情节。
 - 不新增档案和选题卡里没有的数字、经历、顾客原话、经营承诺；缺这些事实时用不依赖它的说法。
 - 不编出镜人的经历和顾客的规律（「我这几年看下来」「来的客人都……」「很多妈妈跟我说」都不行），档案里没写的就不写。
-- 不替顾客、受访者、路人写他们的反应、回答和结果（「他在想了」「顾客点点头」「那就按这个剪」都不行）。结构要的真实反应、现场结果是现场拍的，写成「（按现场真实反应）」这样的占位，不编。
+- 顾客、身边人的反应和对话按行业常情写成示范，写到能演、能念，不写占位；不写成夸产品的好评。
 - 上面「方向」只是提示往哪改，不要照抄里面的话。
 - 口播（第 2 步）和分镜台词（第 3 步）里的同一句话，按同一个改法一起改；一句一行的口播不要并成一行。
 

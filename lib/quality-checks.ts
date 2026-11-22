@@ -11,6 +11,7 @@
  */
 import { scanTaboos } from './taboos';
 import { findExcludedMentions } from './interview-exclusions';
+import { SPOKEN_COPY_TASKS } from './script-full-copy';
 import { readTabooSettings } from './taboos';
 import { readPersonaFacts } from './persona-facts';
 import { checkMix, type ResolvedMix } from './content-mix';
@@ -185,6 +186,11 @@ function knownPrices(known: string): Set<number> {
 export interface FactCheckOptions {
   /** light = 只查百分比、顾客见证、「据统计」、自称自检通过（自由对话） */
   light?: boolean;
+  /**
+   * 脚本生成（2026-11-22 产品方，lib/script-full-copy）：脚本是 IP 照着念的完整文案，按行业典型场景写的示范情节
+   * （有个老板来问、前两天来了一对夫妻）不算编，不报客户故事；其余照查，提示也不再让写成【换成你的……】占位。
+   */
+  spoken?: boolean;
 }
 
 /**
@@ -253,7 +259,7 @@ export function unsupportedFacts(raw: string, knownText: string, opts: FactCheck
    */
   const skipFake = (at: number, text: string) => marked(at) || counterExample(at) || /【换成|【待|X|Ｘ/.test(text) || inKnown(text.slice(0, 8))
     || /如果|假如|假设|改成|换成/.test(output.slice(Math.max(0, at - 10), at));
-  for (const m of output.matchAll(CUSTOMER_STORY_RE)) {
+  for (const m of opts.spoken ? [] : output.matchAll(CUSTOMER_STORY_RE)) {
     // 「不是在讲"今天只来了几个人"」：在说别这么讲
     if (skipFake(m.index ?? 0, m[0]) || NEGATION_BEFORE.test(output.slice(Math.max(0, (m.index ?? 0) - 8), m.index ?? 0))) continue;
     out.push(`客户故事「${near(m.index ?? 0, m[0].length)}」资料里没有这件事，别写成真事（写成【换成你接待的真实客户】）`);
@@ -263,7 +269,7 @@ export function unsupportedFacts(raw: string, knownText: string, opts: FactCheck
     // 否定只看紧挨着的几个字：「不是卖完就完了，入户效果不对我还得帮你调」前面的「不是」管不到后半句
     const justBefore = output.slice(Math.max(0, output.lastIndexOf('\n', at - 1) + 1, at - 6), at);
     if (skipFake(at, m[0]) || PROMISE_NEGATED.test(justBefore) || NEGATION_BEFORE.test(justBefore)) continue;
-    out.push(`经营做法「${near(at, m[0].length)}」老板没说过，别替他定（写成【换成你店里的真实做法】）`);
+    out.push(opts.spoken ? `经营做法「${near(at, m[0].length)}」老板没说过，别替他定（删掉这半句）` : `经营做法「${near(at, m[0].length)}」老板没说过，别替他定（写成【换成你店里的真实做法】）`);
   }
   const benchmarkLines = new Set<number>();
   for (const m of output.matchAll(BENCHMARK_RE)) {
@@ -281,7 +287,7 @@ export function unsupportedFacts(raw: string, knownText: string, opts: FactCheck
       const at = m.index ?? 0;
       const nums = m[0].match(/\d+(?:\.\d+)?/g) ?? [];
       if (skipFake(at, m[0]) || (nums.length > 0 && nums.every((n) => known.includes(n)))) continue;
-      out.push(`数值标准「${near(at, m[0].length)}」资料里没有依据，改成【待测量】或问题`);
+      out.push(opts.spoken ? `数值标准「${near(at, m[0].length)}」资料里没有依据，改成不带数字、能念出口的说法` : `数值标准「${near(at, m[0].length)}」资料里没有依据，改成【待测量】或问题`);
     }
   }
   for (const m of output.matchAll(PERCENT_RE)) {
@@ -324,7 +330,7 @@ export function unsupportedFacts(raw: string, knownText: string, opts: FactCheck
     const clock = m[1] ?? '';
     // 档案或素材里写过同一个钟点，或这一句是假设、示例、标了待确认的，不算编
     if (marked(at) || counterExample(at) || /X|Ｘ|【换成你的|【待/.test(m[0]) || inKnown(clock) || HYPOTHETICAL_BEFORE.test(output.slice(Math.max(0, at - 8), at))) continue;
-    out.push(`作息「${near(at, m[0].length)}」档案和素材里没有，别写成真事（写成【换成你的真实作息】）`);
+    out.push(opts.spoken ? `作息「${near(at, m[0].length)}」档案和素材里没有，换成不点具体钟点的说法` : `作息「${near(at, m[0].length)}」档案和素材里没有，别写成真事（写成【换成你的真实作息】）`);
   }
   if (!opts.light) {
     for (const m of output.matchAll(PROMISE_RE)) {
@@ -584,7 +590,7 @@ export function runQualityChecks(p: {
   if (p.taskType && (FACT_CHECK_TASKS.has(p.taskType) || LIGHT_FACT_CHECK_TASKS.has(p.taskType))) {
     const known = `${profile ? JSON.stringify(profile) : ''}\n${p.source ?? ''}`;
     // 「模型自称自检通过」只提醒：页面会删掉这句，判断内容要看实际的编造，不看它自己怎么说
-    for (const f of unsupportedFacts(output, known, { light: LIGHT_FACT_CHECK_TASKS.has(p.taskType) })) issues.push({ kind: 'facts', detail: f, blocking: f.startsWith('模型自称') ? false : undefined });
+    for (const f of unsupportedFacts(output, known, { light: LIGHT_FACT_CHECK_TASKS.has(p.taskType), spoken: SPOKEN_COPY_TASKS.has(p.taskType) })) issues.push({ kind: 'facts', detail: f, blocking: f.startsWith('模型自称') ? false : undefined });
     // 时令错配（今天是什么季节，见 lib/time-anchor）：自由对话不查
     if (FACT_CHECK_TASKS.has(p.taskType)) for (const f of seasonMisstatements(output, Date.now(), known)) issues.push({ kind: 'facts', detail: f });
   }

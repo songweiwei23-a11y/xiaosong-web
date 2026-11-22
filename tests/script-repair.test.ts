@@ -72,7 +72,7 @@ describe('脚本修复：提示词', () => {
     const p = buildScriptRepairPrompt({ text: step(words(307)), reason: 'length', spoken: 307, duration: '30秒' });
     expect(p).toContain('307 字');
     expect(p).toContain('150 字以内');
-    expect(p).toContain('不新增任何素材');
+    expect(p).toContain('不编精确的价格、人数、年限、百分比');
   });
 
   it('写短时写明要补到多少字、只把原稿已有的讲细、分镜台词同步', () => {
@@ -80,7 +80,8 @@ describe('脚本修复：提示词', () => {
     expect(p).toContain('只有 150 字');
     expect(p).toContain('270～300 字');
     expect(p).toContain('第 3 步分镜的台词跟着同步');
-    expect(p).toContain('不新增任何素材');
+    expect(p).toContain('不编精确的价格、人数、年限、百分比');
+    expect(p).toContain('（占位不算）');
     const ai = buildScriptRepairPrompt({ text: step(words(200)), reason: 'short', spoken: 200, duration: 'AI推荐' });
     expect(ai).toContain('默认时长 1分30秒～1分40秒');
     expect(ai).toContain('450～500 字');

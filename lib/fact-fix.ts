@@ -45,8 +45,30 @@ export function buildFactFixContext(context?: CreationContext, accountContext = 
 /** 没被标出的句子至少要原样留下这个比例 */
 export const FACT_FIX_MIN_KEPT = 0.8;
 
-export function buildFactFixPrompt(p: { text: string; issues: string[]; context?: string }): string {
+export function buildFactFixPrompt(p: { text: string; issues: string[]; context?: string; spoken?: boolean }): string {
   const ctx = p.context?.trim() ? `【本条创作原意、用户材料与账号背景】\n${p.context.trim().slice(0, FACT_FIX_CONTEXT_MAX_CHARS)}\n\n` : '';
+  /*
+   * spoken（脚本生成，2026-11-22 产品方）：脚本是 IP 照着念的完整文案（lib/script-full-copy）。
+   * 原来的改法会把编的数字换成【待确认】、把故事删成占位，口播被改得念不下去、字数也掉下来。
+   */
+  if (p.spoken) return `【高阶自由对话】${ctx}【任务】下面是一份给出镜人照着念的短视频脚本，有几处说法在账号资料和素材里找不到出处。**只改这几处**，其余内容一个字都不要动。
+
+【要改的几处】
+${p.issues.map((i, n) => `${n + 1}. ${i}`).join('\n')}
+
+【怎么改：改完的句子还要能直接念，不留任何占位】
+- 核对提醒可能误判：按行业常见情况写的示范情节、顾客提问、对话本来就是这份脚本要的，提示误报的句子保持原样。
+- 编出来的价格、百分比、人数、年限：去掉精确数字，换成能念出口的说法（「3000 块一个月」→「几千块一个月」，「90% 的人」→「不少人」），句子其余部分照旧。
+- 编出来夸产品的顾客好评（「客人都说你家最好吃」）：改成出镜人自己的话（「我自己最常推荐……」）。
+- 老板没说过的经营承诺（送、包、保证、打折）：删掉这半句，让句子仍然通顺。
+- 编出来的个人经历、作息、家人：换成不点具体时间、具体家人的说法，意思保留。
+- 不写【换成你的……】【待确认】【待核实】【示例】这类占位，不删整段情节，不把对话改成提问。
+- 模型自称「自检通过、无编造」这类话：删掉。
+
+【原稿】
+${p.text}
+
+【输出】只输出改好后的完整稿子，结构、格式、未被标出的内容保持原样。不要解释你改了什么，不要加开场白，不要用代码块包起来。`;
   return `【高阶自由对话】${ctx}【任务】下面这份稿子里，有几处说法在账号资料和素材里找不到出处。**只改这几处**，其余内容一个字都不要动。
 
 【要改的几处】

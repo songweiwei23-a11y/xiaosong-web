@@ -136,7 +136,7 @@ describe('替换：口播和分镜里的同一句一起换，标点不一样也�
   it('润色提示词不许替顾客编反应，体检不许给示范句', async () => {
     const { buildScriptPolishPrompt, buildScriptReviewPrompt } = await import('@/lib/script-polish');
     const ctx = polishContextFromPrompt(PROMPT);
-    expect(buildScriptPolishPrompt(SCRIPT, ctx, [])).toContain('不替顾客、受访者、路人写他们的反应');
+    expect(buildScriptPolishPrompt(SCRIPT, ctx, [])).toContain('顾客、身边人的反应和对话按行业常情写成示范，写到能演、能念，不写占位');
     expect(buildScriptReviewPrompt(SCRIPT, ctx, [])).toContain('fix 只写往哪个方向改，不写示范句');
   });
 

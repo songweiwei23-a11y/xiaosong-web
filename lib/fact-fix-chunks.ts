@@ -41,6 +41,7 @@ export async function fixInChunks(
   issuesOf: (t: string) => string[],
   ask: (prompt: string) => Promise<string | null>,
   context: string,
+  spoken = false,
 ): Promise<ChunkFixResult> {
   let tried = 0;
   let accepted = 0;
@@ -49,7 +50,7 @@ export async function fixInChunks(
     const issues = issuesOf(chunk);
     if (!issues.length) return chunk;
     tried++;
-    const fixed = await ask(buildFactFixPrompt({ text: chunk, issues, context }));
+    const fixed = await ask(buildFactFixPrompt({ text: chunk, issues, context, spoken }));
     if (!fixed || !fixed.trim() || fixTooBig(chunk, fixed, issues) || issuesOf(fixed).length >= issues.length) return chunk;
     accepted++;
     return fixed.trim();

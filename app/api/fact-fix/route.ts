@@ -1,4 +1,5 @@
 import { requireUserWithQuota } from '@/lib/api-guard';
+import { SPOKEN_COPY_TASKS } from '@/lib/script-full-copy';
 import { readJsonBody } from '@/lib/read-body';
 import { askDify, sseTask } from '@/lib/dify-task';
 import { cleanRewriteOutput } from '@/lib/canvas';
@@ -30,6 +31,8 @@ export async function POST(request: Request) {
   if (!text.trim() || text.length > FACT_FIX_MAX_CHARS) return Response.json({ error: '稿子是空的或太长了' }, { status: 400 });
   if (!issues.length) return Response.json({ error: '没有要修正的地方' }, { status: 400 });
   const auto = body.auto === true;
+  // 口播稿（脚本、二创）按「口播写全」修：不留占位、示范情节不算编（lib/script-full-copy）
+  const spoken = typeof body.taskType === 'string' && SPOKEN_COPY_TASKS.has(body.taskType);
   const context = typeof body.context === 'string' ? body.context.slice(0, FACT_FIX_CONTEXT_MAX_CHARS) : '';
   /*
    * 自动通道的资格由服务端核（2026-10-07 体检 C03）：原来「自动」还是「手动」浏览器说了算，
@@ -39,7 +42,7 @@ export async function POST(request: Request) {
    */
   if (auto) {
     const light = body.taskType === '自由对话';
-    const found = unsupportedFacts(text, context, { light });
+    const found = unsupportedFacts(text, context, { light, spoken });
     const key = `${userId}:${createHash('sha1').update(text).digest('hex')}`;
     if (!found.length && !issues.some((i) => i.startsWith('年限'))) return Response.json({ error: '服务端没查到需要自动修正的地方' }, { status: 400 });
     if (autoFixed.has(key)) return Response.json({ error: '这份稿子已经自动修正过一次了，剩下的请你核对' }, { status: 409 });
@@ -50,7 +53,7 @@ export async function POST(request: Request) {
   console.log(`[fact-fix] ${auto ? '自动' : '手动'} user=${userId.slice(0, 8)} issues=${issues.length}`);
 
   return sseTask(async () => {
-    const ans = await askDify(buildFactFixPrompt({ text, issues, context }), userId, '');
+    const ans = await askDify(buildFactFixPrompt({ text, issues, context, spoken }), userId, '');
     if (!ans.ok) return { event: 'error', message: ans.message };
     const fixed = cleanRewriteOutput(ans.text);
     if (!fixed) return { event: 'error', message: '这次没改出内容，请重试' };
