@@ -77,7 +77,7 @@ export function RealMaterialForm({ profileId, initial, editId, onSaved, onCancel
         <div className="flex flex-wrap gap-1.5">
           {PERMISSIONS.map((p) => (
             <button key={p.id} type="button" aria-pressed={fields.permission === p.id} onClick={() => setFields((cur) => ({ ...cur, permission: p.id as PermissionId }))}
-              className={`rounded-lg px-3 py-1.5 text-[13px] ${fields.permission === p.id ? "bg-primary text-white" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
+              className={`rounded-lg px-3 py-1.5 text-[13px] ${fields.permission === p.id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
               {p.label}
             </button>
           ))}
@@ -87,7 +87,7 @@ export function RealMaterialForm({ profileId, initial, editId, onSaved, onCancel
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="rounded-lg px-4 py-2 text-[13px] text-muted-foreground hover:text-foreground">取消</button>
         <button type="button" onClick={save} disabled={saving || !filled}
-          className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50">
+          className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
           {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}保存
         </button>
       </div>

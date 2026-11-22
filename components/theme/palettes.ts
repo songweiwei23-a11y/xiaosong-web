@@ -16,9 +16,10 @@ export const PALETTE_STORAGE_KEY = "xiaosong-palette";
 
 /**
  * 未做选择时的默认配色，需与 app/layout.tsx 的首屏脚本保持一致。
- * 2026-10-16 改为墨蓝（深蓝夜色）。已经自己选过配色的用户，保留他们选的那个。
+ * 2026-10-16 改为墨蓝（深蓝夜色）；2026-11-22 界面整改选定方案一「紫幕舞台」，产品方定默认改回紫霞，
+ * 和首页、页头的紫色渐变横幅是一套。已经自己选过配色的用户（存在浏览器里），保留他们选的那个。
  */
-export const DEFAULT_PALETTE: PaletteId = "midnight";
+export const DEFAULT_PALETTE: PaletteId = "default";
 
 export interface PaletteMeta {
   id: PaletteId;
@@ -56,8 +57,8 @@ export const PALETTES: PaletteMeta[] = [
   {
     id: "default",
     name: "紫霞",
-    desc: "紫粉渐变，鲜明活泼",
-    swatch: ["hsl(240 18% 7%)", "hsl(240 14% 14%)", "hsl(252 26% 76%)"],
+    desc: "深靛夜色，紫色渐变横幅（默认）",
+    swatch: ["hsl(249 37% 7%)", "hsl(249 35% 16%)", "hsl(249 100% 83%)"],
   },
 ];
 

@@ -44,21 +44,20 @@ export function QuickStart({ loading, resume, toShoot }: {
   ];
 
   return (
-    <div className="mb-5 grid gap-2.5 sm:grid-cols-3">
+    // 2026-11-22 方案一：改成横幅下面那排「数据卡」的样子——图标小方块 + 标题一行，内容在下
+    <div className="mb-5 grid gap-4 sm:grid-cols-3">
       {cards.map((c) => (
-        <Link key={c.key} href={c.href} className="glass-panel glass-interactive group flex min-h-[88px] items-start gap-3 rounded-2xl p-4">
-          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${c.accent}`}>
-            <c.icon className="h-5 w-5" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center justify-between gap-2 text-[15px] font-medium text-foreground">
-              {c.title}
-              <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/40 transition-transform group-hover:translate-x-0.5" />
+        <Link key={c.key} href={c.href} className="glass-panel glass-interactive group flex min-h-[118px] flex-col rounded-[20px] p-5">
+          <span className="flex items-center gap-2.5">
+            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${c.accent}`}>
+              <c.icon className="h-[18px] w-[18px]" />
             </span>
-            {loading && c.key !== "review"
-              ? <span className="mt-1.5 block h-3.5 w-3/4 animate-pulse rounded bg-muted" />
-              : <span className="mt-0.5 block space-y-0.5 text-[12px] leading-relaxed text-muted-foreground">{c.line}</span>}
+            <span className="flex-1 text-[15px] font-semibold text-foreground">{c.title}</span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5" />
           </span>
+          {loading && c.key !== "review"
+            ? <span className="mt-3 block h-3.5 w-3/4 animate-pulse rounded bg-muted" />
+            : <span className="mt-2.5 block space-y-0.5 text-[12.5px] leading-relaxed text-muted-foreground">{c.line}</span>}
         </Link>
       ))}
     </div>

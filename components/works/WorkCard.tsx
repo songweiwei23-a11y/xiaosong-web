@@ -92,7 +92,7 @@ export function WorkCard({ work: w, onDelete, onShootChange, onMetricsSave }: {
         {next && status === "none" && (
           <Link
             href={workStageUrl(w.id, next)}
-            className="flex shrink-0 items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[12.5px] font-medium text-white hover:opacity-90"
+            className="flex shrink-0 items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[12.5px] font-medium text-primary-foreground hover:opacity-90"
           >
             继续：{next}
             <ArrowRight className="h-3.5 w-3.5" />
@@ -217,7 +217,7 @@ export function WorkCard({ work: w, onDelete, onShootChange, onMetricsSave }: {
                 className="w-full rounded-lg border border-border bg-background/50 px-2 py-1.5 text-[13px] text-foreground focus:border-primary focus:outline-none"
               />
               <div className="flex gap-2">
-                <button type="button" onClick={() => void save()} disabled={saving} className="rounded-lg bg-primary px-3 py-1.5 text-[12.5px] text-white disabled:opacity-60">{saving ? "保存中…" : "保存数据"}</button>
+                <button type="button" onClick={() => void save()} disabled={saving} className="rounded-lg bg-primary px-3 py-1.5 text-[12.5px] text-primary-foreground disabled:opacity-60">{saving ? "保存中…" : "保存数据"}</button>
                 <button type="button" onClick={() => setEditing(false)} className="rounded-lg px-3 py-1.5 text-[12.5px] text-muted-foreground hover:bg-muted">取消</button>
               </div>
             </div>

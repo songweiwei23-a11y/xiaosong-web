@@ -38,7 +38,7 @@ export function DataExportCard() {
         可以随时把全部数据导出成一个文件留底。拍摄清单的勾选、画布未保存的草稿只存在这台设备的浏览器里，不在导出里。
       </p>
       <div className="flex flex-wrap gap-2">
-        <a href="/api/account/export" download className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[13px] font-medium text-white hover:opacity-90">
+        <a href="/api/account/export" download className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[13px] font-medium text-primary-foreground hover:opacity-90">
           <Download className="h-4 w-4" />导出全部数据
         </a>
         <button type="button" onClick={() => input.current?.click()} disabled={checking}

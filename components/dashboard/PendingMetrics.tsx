@@ -36,9 +36,10 @@ export function PendingMetrics({ works, onSaved }: {
   };
 
   return (
-    <section className="glass-panel mb-5 rounded-2xl p-4">
-      <h2 className="mb-1 flex items-center gap-2 text-[13px] font-medium text-foreground">
-        <BarChart3 className="h-4 w-4 text-primary" />待录数据
+    <section className="glass-panel mb-5 rounded-[20px] p-5">
+      <h2 className="mb-1.5 flex items-center gap-2 text-[15px] font-semibold text-foreground">
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-300"><BarChart3 className="h-4 w-4" /></span>待录数据
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1.5 text-[11px] font-semibold text-white">{items.length}</span>
       </h2>
       <p className="mb-2.5 text-[11.5px] text-muted-foreground">发完了就填 3 个数，选题和方向会参考这个号的真实表现。</p>
       <ul className="space-y-2">

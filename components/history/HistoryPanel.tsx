@@ -199,7 +199,7 @@ export function HistoryPanel({ userId, taskType, onReuse }: HistoryPanelProps) {
                         )}
                         <button
                           onClick={() => handleCopy(selectedRecord.result)}
-                          className="px-4 py-2 bg-primary text-white rounded-lg hover:bg-primary transition-colors text-sm flex items-center gap-2"
+                          className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary transition-colors text-sm flex items-center gap-2"
                         >
                           <Copy className="w-4 h-4" />
                           复制

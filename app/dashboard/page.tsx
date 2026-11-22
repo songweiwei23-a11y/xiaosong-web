@@ -18,6 +18,7 @@ import { LibraryCard } from '@/components/dashboard/LibraryCard';
 import { QuickStart } from '@/components/dashboard/QuickStart';
 import { PreferenceNews } from '@/components/preferences/PreferenceHint';
 import { HomeChatBox } from '@/components/dashboard/HomeChatBox';
+import { HomeHero } from '@/components/dashboard/HomeHero';
 import { LearningCard } from '@/components/preferences/LearningCard';
 import { PlanThisWeek } from '@/components/dashboard/PlanThisWeek';
 import { GuideCard } from '@/components/guide/GuideCard';
@@ -255,6 +256,8 @@ export default function DashboardPage() {
   const [posTypes, setPosTypes] = useState<string[]>([]);
   const [profileCount, setProfileCount] = useState(0);
   const [toShoot, setToShoot] = useState<{ count: number; first: string | null }>({ count: 0, first: null });
+  /** 在做的作品总数（横幅里的大数字）。按数据库计数；拿不到时退回列表长度 */
+  const [activeCount, setActiveCount] = useState<number | null>(null);
   const [todayCollapsed, toggleToday] = useCollapsed("today", false);
 
   const applyQuota = (d: any) =>
@@ -348,6 +351,7 @@ export default function DashboardPage() {
     // 「今天拍什么」：内容做完、还没拍的。数量用数据库计数；拿不到时退回按最近这些作品数
     const ready = shootList.length ? shootList : workList.filter((w) => progressGroup(w) === "toShoot");
     setToShoot({ count: groupCounts?.toShoot ?? ready.length, first: ready[0]?.title ?? null });
+    setActiveCount(groupCounts?.active ?? null);
 
     setRecent(Array.isArray(historyData)
       ? historyData.slice(0, 5).map((x: any) => ({
@@ -433,25 +437,28 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="h-full overflow-y-auto px-4 py-6 sm:px-8 sm:py-9">
-      <div className="mx-auto max-w-5xl">
-        <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-[28px] font-semibold tracking-tight text-foreground">{greeting()}</h1>
-            {/* 档案名要等接口，没回来前占位，别闪一下「还没有档案」再变 */}
-            {loading ? (
-              <div className="mt-2.5 h-4 w-56 animate-pulse rounded bg-muted" />
-            ) : (
-              <p className="mt-1.5 text-[14px] text-muted-foreground">
-                {profile
-                  ? `当前档案：${profile.profile_name || "未命名档案"}`
-                  : "还没有账号档案，建一个后生成会更贴合你的号"}
-              </p>
-            )}
-          </div>
-
-          <ProfileQuickSwitch loading={loading} hasProfile={!!profile} />
-        </header>
+    <div className="h-full overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
+      <div className="mx-auto max-w-6xl">
+        {/* 首页大横幅（2026-11-22 方案一「紫幕舞台」）：今天、三个大数字、进度胶囊、接着做；档案名和切换也在里面 */}
+        <HomeHero
+          greeting={greeting()}
+          loading={loading}
+          profileName={profile ? profile.profile_name || "未命名档案" : null}
+          works={works}
+          toShoot={toShoot}
+          activeCount={activeCount}
+          setup={{ done: setupState.done, total: setupState.total }}
+          quota={quota ? { monthUsed: quota.monthUsed, tightest: quota.tightest } : null}
+          // 档案还没回来时占个位，别闪一下「创建档案」再变
+          profileSwitch={loading ? (
+            <span className="block h-9 w-28 animate-pulse rounded-xl bg-white/20" />
+          ) : (
+            <ProfileQuickSwitch loading={loading} hasProfile={!!profile} />
+          )}
+        />
+        {!loading && !profile && (
+          <p className="-mt-2 mb-5 px-1 text-[13px] text-muted-foreground">还没有账号档案，建一个后生成会更贴合你的号</p>
+        )}
 
         {/* 首页大对话框（2026-11-02 产品方定稿）：默认自由对话，发出去跳到自由对话页；可切到「让助理去做」，
             交给右下角的助理（替掉原来那条一句话条）。放在问候语下面，首屏第一眼就能看到 */}
@@ -537,7 +544,7 @@ export default function DashboardPage() {
         <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
           {/* 左：开始创作 */}
           <section>
-            <h2 className="mb-1 text-[12px] font-medium uppercase tracking-wider text-muted-foreground/70">
+            <h2 className="mb-1 text-[15px] font-semibold tracking-tight text-foreground">
               开始创作
             </h2>
             {/* 这条链现在是真通的，但不说用户不会知道，还会继续复制粘贴 */}
@@ -569,7 +576,7 @@ export default function DashboardPage() {
 
             {/* 地基单独成组：这三步有先后，做完简报后面所有产出才用得上账号信息。
                 混进工具堆里用户不会意识到这是要先做的 */}
-            <h2 className="mb-1 mt-7 flex items-center justify-between text-[12px] font-medium uppercase tracking-wider text-muted-foreground/70">
+            <h2 className="mb-1 mt-7 flex items-center justify-between text-[15px] font-semibold tracking-tight text-foreground">
               <span>先打地基</span>
               {/* 三步的完整清单（引导页）：首屏主卡只给一件事，想看全貌从这里进 */}
               <Link href="/onboarding" className="ml-auto text-[11.5px] normal-case tracking-normal text-primary hover:underline">看三步清单</Link>
@@ -622,7 +629,7 @@ export default function DashboardPage() {
               <ChevronRight className="h-3.5 w-3.5 shrink-0" />
             </Link>
 
-            <h2 className="mb-3 mt-7 text-[12px] font-medium uppercase tracking-wider text-muted-foreground/70">
+            <h2 className="mb-3 mt-7 text-[15px] font-semibold tracking-tight text-foreground">
               更多工具
             </h2>
             <div className="grid grid-cols-2 gap-2">

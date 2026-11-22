@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState } from "react";
 import { BrandSeal, BrandWordmark } from "@/components/brand/Brand";
 import { useSetupProgress } from "@/hooks/useSetupProgress";
+import { creationStepOf } from "@/lib/creation-chain";
 import {
   FileText, Lightbulb, Film, CheckCircle, Tag, Target,
   BookOpen, User, Home, Award, MessagesSquare, X, ChevronDown,
@@ -50,6 +51,8 @@ const navGroups: {
   {
     id: "create",
     label: "内容创作",
+    // 带编号的是主线六步（lib/creation-chain），其余是随时可用的工具
+    hint: "带编号的按 1→6 走，其余随时用",
     items: [
       // 顺序即创作链路：先想清楚为了什么拍、往哪个方向 → 拆别人的爆款 → 定选题 → 写脚本 → 拆分镜 → 审稿 → 起标题
       // 当月内容规划（2026-10-09）：先定这个月发几条、怎么配比、分哪几个方向，再往下做方向和选题
@@ -247,6 +250,8 @@ export function Sidebar() {
                   <div className="mt-0.5 space-y-0.5">
                     {group.items.map((item) => {
                       const isActive = pathname === item.href;
+                      // 主线六步换成编号方块（只在「内容创作」组里；同一页面在别处出现时照旧用图标）
+                      const flowStep = group.id === "create" ? creationStepOf(item.href) : null;
                       return (
                         <Link
                           key={item.href}
@@ -254,19 +259,28 @@ export function Sidebar() {
                           title={item.hint}
                           className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
                             isActive
-                              ? "bg-primary/12 font-medium text-foreground"
+                              ? "bg-primary/12 font-semibold text-primary"
                               : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground"
                           }`}
                         >
-                          {/* 激活指示条。比整块实心填充更克制，也不会把图标文字压成反白 */}
-                          {isActive && (
-                            <span className="brand-gradient absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full" />
+                          {flowStep ? (
+                            <span
+                              aria-hidden
+                              className={`flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-md text-[11px] font-semibold tabular-nums transition-colors ${
+                                isActive
+                                  ? "bg-primary text-primary-foreground"
+                                  : "border border-border bg-foreground/[0.03] text-muted-foreground group-hover:border-primary/40 group-hover:text-primary"
+                              }`}
+                            >
+                              {flowStep.step}
+                            </span>
+                          ) : (
+                            <item.icon
+                              className={`h-[18px] w-[18px] shrink-0 transition-colors ${
+                                isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
+                              }`}
+                            />
                           )}
-                          <item.icon
-                            className={`h-[18px] w-[18px] shrink-0 transition-colors ${
-                              isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
-                            }`}
-                          />
                           <span className="truncate">{item.name}</span>
                           {item.href === nextNavHref && (
                             <span className="ml-auto shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10.5px] font-medium text-primary">下一步</span>

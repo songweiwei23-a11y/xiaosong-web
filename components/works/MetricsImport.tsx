@@ -96,7 +96,7 @@ export function MetricsImport({ onSaved }: { onSaved: () => void }) {
         <button type="button" onClick={preview} disabled={busy || !text.trim()} className="flex items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-[13px] text-muted-foreground hover:text-foreground disabled:opacity-50">
           {busy && !matches && <Loader2 className="h-3.5 w-3.5 animate-spin" />}预览
         </button>
-        <button type="button" onClick={save} disabled={busy || !matched} className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50">
+        <button type="button" onClick={save} disabled={busy || !matched} className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[13px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
           {busy && matches && <Loader2 className="h-3.5 w-3.5 animate-spin" />}保存对上的 {matched} 条
         </button>
       </div>

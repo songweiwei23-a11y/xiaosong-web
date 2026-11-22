@@ -119,7 +119,7 @@ export function TopicLibrary({
                 setShown(PAGE);
               }}
               className={`rounded-lg px-2.5 py-1.5 text-[12px] ${
-                filter === id ? "bg-primary text-white" : "bg-muted text-muted-foreground hover:text-foreground"
+                filter === id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"
               }`}
             >
               {label}

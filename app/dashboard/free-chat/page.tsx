@@ -881,7 +881,7 @@ export default function FreeChatPage() {
             <button
               onClick={() => createConversation(true)}
               disabled={showLegacy || contextLoading || !loaded}
-              className="flex w-full items-center justify-center gap-2 rounded-xl brand-gradient py-3 font-medium text-white shadow-sm transition-all"
+              className="btn-brand flex w-full items-center justify-center gap-2 rounded-xl py-3 font-semibold disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               新建对话
@@ -1049,7 +1049,8 @@ export default function FreeChatPage() {
                     id={`chat-msg-${idx}`}
                     className={`inline-block max-w-full break-words rounded-2xl px-3.5 py-3 text-left sm:px-4 ${
                       msg.role === "user"
-                        ? "bg-primary text-white"
+                        // 2026-11-22 方案一：你发的消息用品牌渐变气泡，和主按钮一套
+                        ? "brand-gradient rounded-br-md text-[hsl(var(--brand-foreground))] shadow-[0_10px_22px_-14px_hsl(var(--brand-to)/0.8)]"
                         : "border border-border bg-card text-foreground"
                     }`}
                   >
@@ -1158,7 +1159,7 @@ export default function FreeChatPage() {
                     return (
                       <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
                         <span>还缺 {c.missing.length} 章没写：{c.missing.join('、')}</span>
-                        <button type="button" onClick={() => continuePlan(plan, c.missing)} disabled={isStreaming} className="rounded-md bg-primary px-2.5 py-1 text-white disabled:opacity-50">补写缺的章节</button>
+                        <button type="button" onClick={() => continuePlan(plan, c.missing)} disabled={isStreaming} className="rounded-md bg-primary px-2.5 py-1 text-primary-foreground disabled:opacity-50">补写缺的章节</button>
                       </div>
                     );
                   })()}

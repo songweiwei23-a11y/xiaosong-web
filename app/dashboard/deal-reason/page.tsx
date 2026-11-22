@@ -503,7 +503,7 @@ function ReasonChip({
       {score !== undefined && (
         <span className="ml-auto text-[10.5px] tabular-nums text-muted-foreground">{score}分</span>
       )}
-      {picked && <Check className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-primary p-0.5 text-white" />}
+      {picked && <Check className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-primary p-0.5 text-primary-foreground" />}
     </button>
   );
 }

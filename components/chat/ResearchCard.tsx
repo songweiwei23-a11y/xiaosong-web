@@ -140,7 +140,7 @@ export function ResearchCard({ meta, profileId, hasReport, onUpdate }: {
     if (!canRetry) return null;
     return <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
       <span>{unfinished ? `有 ${unfinished} 个问题没查完` : "结论部分没写成"}，可以补一下</span>
-      <button type="button" onClick={() => void act("retry")} disabled={busy} className="rounded-md bg-primary px-2.5 py-1 text-white disabled:opacity-50">补查</button>
+      <button type="button" onClick={() => void act("retry")} disabled={busy} className="rounded-md bg-primary px-2.5 py-1 text-primary-foreground disabled:opacity-50">补查</button>
       {err}
     </div>;
   }

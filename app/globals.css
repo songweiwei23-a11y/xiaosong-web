@@ -44,25 +44,27 @@
    * ——背景用带一点蓝的浅灰而非纯白，卡片才有地方"白"出来；层次靠柔和阴影，
    * 不靠加深边框；玻璃保留，但白色要半透明、模糊要轻，光晕透上来才有质感。
    *
-   * 主色定为沉稳的靛蓝：浅色界面本身明亮，强调色再鲜艳就会吵。
+   * 2026-11-22 界面整改（方案一「紫幕舞台」）：底色从蓝灰换成淡紫，主色从靛蓝换成靛紫，
+   * 和首页、各页页头的紫色渐变横幅是一套。彩色只出现在横幅、主按钮、图标小方块和状态上，
+   * 正文区仍是白卡片 + 柔和阴影，界面不会因为换了紫色就变吵。
    */
   :root {
-    --background: 222 32% 93%;
-    --foreground: 226 22% 16%;
+    --background: 247 43% 96%;
+    --foreground: 246 28% 14%;
 
     --card: 0 0% 100%;
-    --card-foreground: 225 20% 14%;
+    --card-foreground: 246 28% 14%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 225 20% 14%;
+    --popover-foreground: 246 28% 14%;
 
-    --primary: 226 64% 46%;
+    --primary: 247 71% 56%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 225 20% 94%;
-    --secondary-foreground: 225 20% 14%;
+    --secondary: 248 45% 95%;
+    --secondary-foreground: 246 28% 14%;
 
-    --muted: 225 20% 95%;
+    --muted: 248 40% 95%;
     /*
      * 次要文字比原先（225 10% 45%）深一档。
      *
@@ -74,23 +76,24 @@
      * 调到 40% 之后 /70 是 3.20，实心是 6.28，
      * 与正文的 15.07 仍有明显落差，层次没有被抹平。
      */
-    --muted-foreground: 225 12% 40%;
+    --muted-foreground: 249 14% 40%;
 
-    --accent: 258 52% 50%;
+    --accent: 266 72% 56%;
     --accent-foreground: 0 0% 100%;
 
     --destructive: 0 70% 50%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 225 22% 84%;
-    --input: 225 22% 84%;
-    --ring: 226 64% 46%;
+    --border: 250 32% 89%;
+    --input: 250 32% 87%;
+    --ring: 247 71% 56%;
 
     --radius: 1rem;
 
-    /* 浅色玻璃：白色半透明加轻模糊，质感靠背景光晕透出来；层次仍交给阴影 */
+    /* 浅色玻璃：卡片接近实白（整改后从 0.62 提到 0.84），白卡片压在淡紫底上才干净；
+       仍保留一点透明，背景光晕能透上来 */
     --glass-bg: 0 0% 100%;
-    --glass-opacity: 0.62;
+    --glass-opacity: 0.84;
     --glass-blur: 24px;
     /* 卡片的模糊半径比侧边栏轻，卡片数量多 */
     --panel-blur: 16px;
@@ -106,52 +109,64 @@
     --glass-border: 0 0% 100%;
     --glass-border-opacity: 0.8;
     /* 阴影是浅色模式唯一的分层手段，必须足够柔和才不显脏 */
-    --panel-shadow: 0 1px 2px hsl(225 20% 14% / 0.04), 0 4px 16px -6px hsl(225 20% 14% / 0.08);
-    --panel-shadow-hover: 0 2px 4px hsl(225 20% 14% / 0.05), 0 8px 24px -8px hsl(225 20% 14% / 0.1);
+    --panel-shadow: 0 1px 2px hsl(246 28% 14% / 0.04), 0 10px 28px -14px hsl(250 50% 40% / 0.22);
+    --panel-shadow-hover: 0 2px 4px hsl(246 28% 14% / 0.05), 0 14px 32px -14px hsl(250 50% 40% / 0.3);
 
     /* 浅底的光晕要淡，但得看得见：玻璃要有颜色可透，光晕太弱质感就出不来 */
-    --glow-primary: 224 80% 68%;
-    --glow-accent: 262 70% 76%;
-    --glow-opacity: 0.26;
+    --glow-primary: 250 85% 70%;
+    --glow-accent: 275 80% 76%;
+    --glow-opacity: 0.28;
 
-    --brand-from: 226 64% 50%;
-    --brand-to: 258 52% 46%;
+    /* 主按钮的渐变：深浅两套都用饱和的靛紫，按钮上的字一律白色（--brand-foreground） */
+    --brand-from: 243 75% 59%;
+    --brand-to: 271 81% 56%;
+    --brand-foreground: 0 0% 100%;
+
+    /*
+     * 页头横幅（首页大横幅、各页页头）：靛 → 紫的斜向渐变，叠两团光晕。
+     * 横幅上的字一律白色；横幅上的白底按钮用 --hero-ink 做字色。
+     */
+    --hero: radial-gradient(520px 300px at 88% 8%, hsl(292 95% 82% / 0.55), transparent 62%),
+      radial-gradient(520px 280px at 4% 118%, hsl(213 94% 68% / 0.5), transparent 60%),
+      linear-gradient(118deg, hsl(243 75% 52%) 0%, hsl(263 70% 50%) 52%, hsl(271 81% 56%) 100%);
+    --hero-shadow: 0 24px 48px -24px hsl(263 70% 40% / 0.6);
+    --hero-ink: 243 75% 45%;
   }
 
   .dark {
-    /* 深色（紫霞）：近中性的深底，不用纯黑；强调色收成低饱和的银紫 */
-    --background: 240 18% 7%;
-    --foreground: 230 20% 93%;
+    /* 深色（紫霞）：深靛夜色底，不用纯黑；主色是亮一些的薰衣草紫（2026-11-22 整改，比原来的银紫更有精神） */
+    --background: 249 37% 7%;
+    --foreground: 249 45% 94%;
 
-    --card: 240 14% 13%;
-    --card-foreground: 230 20% 93%;
+    --card: 249 35% 16%;
+    --card-foreground: 249 45% 94%;
 
-    --popover: 240 16% 11%;
-    --popover-foreground: 230 20% 93%;
+    --popover: 249 35% 12%;
+    --popover-foreground: 249 45% 94%;
 
-    --primary: 252 26% 76%;
-    --primary-foreground: 240 18% 7%;
+    --primary: 249 100% 83%;
+    --primary-foreground: 249 37% 7%;
 
-    --secondary: 240 12% 18%;
-    --secondary-foreground: 230 20% 93%;
+    --secondary: 249 30% 18%;
+    --secondary-foreground: 249 45% 94%;
 
-    --muted: 240 12% 16%;
-    --muted-foreground: 230 10% 66%;
+    --muted: 249 30% 17%;
+    --muted-foreground: 248 19% 69%;
 
-    --accent: 262 22% 72%;
-    --accent-foreground: 240 18% 7%;
+    --accent: 268 80% 80%;
+    --accent-foreground: 249 37% 7%;
 
     --destructive: 0 65% 52%;
     --destructive-foreground: 0 0% 100%;
 
     /* 边框极淡：深色下靠亮度差分层，重边框会让界面显得"格子化" */
-    --border: 240 12% 22%;
-    --input: 240 12% 24%;
-    --ring: 252 26% 76%;
+    --border: 247 30% 21%;
+    --input: 247 30% 24%;
+    --ring: 249 100% 83%;
 
     /* 深色玻璃：暗底 + 半透明亮面才有透光感。各配色的玻璃参数在 palettes.css，这里是紫霞 */
-    --glass-bg: 240 14% 14%;
-    --glass-opacity: 0.36;
+    --glass-bg: 249 35% 14%;
+    --glass-opacity: 0.5;
     --glass-blur: 26px;
     /* 卡片也开模糊。原先卡片是「伪玻璃」——半透明但不模糊，
        背后的东西原样透出来，看着是浑浊而不是磨砂。
@@ -179,12 +194,19 @@
     --panel-shadow: 0 0 #0000;
     --panel-shadow-hover: 0 0 #0000;
 
-    --glow-primary: 252 36% 68%;
-    --glow-accent: 262 32% 62%;
-    --glow-opacity: 0.34;
+    --glow-primary: 258 70% 62%;
+    --glow-accent: 220 80% 58%;
+    --glow-opacity: 0.3;
 
-    --brand-from: 252 34% 80%;
-    --brand-to: 258 30% 68%;
+    --brand-from: 243 75% 62%;
+    --brand-to: 271 81% 60%;
+    --brand-foreground: 0 0% 100%;
+
+    --hero: radial-gradient(520px 300px at 88% 8%, hsl(270 95% 75% / 0.42), transparent 62%),
+      radial-gradient(520px 280px at 4% 118%, hsl(217 91% 60% / 0.32), transparent 60%),
+      linear-gradient(118deg, hsl(245 54% 24%) 0%, hsl(262 62% 32%) 52%, hsl(282 64% 33%) 100%);
+    --hero-shadow: 0 0 0 1px hsl(0 0% 100% / 0.07), 0 30px 60px -30px hsl(263 70% 50% / 0.75);
+    --hero-ink: 263 62% 30%;
   }
 }
 
@@ -336,7 +358,8 @@
   /* 主按钮：渐变 + 柔光投影，投影用品牌色而非黑色，才有"发光"感 */
   .btn-brand {
     background-image: linear-gradient(135deg, hsl(var(--brand-from)), hsl(var(--brand-to)));
-    color: hsl(var(--primary-foreground));
+    /* 按钮字色单独一个变量：紫霞两套的渐变都是饱和色、配白字；其余配色的渐变偏浅、配深字（palettes.css） */
+    color: hsl(var(--brand-foreground, var(--primary-foreground)));
     box-shadow: 0 8px 24px -8px hsl(var(--brand-from) / 0.6);
     transition: box-shadow 0.2s ease, transform 0.2s ease, filter 0.2s ease;
   }
@@ -351,6 +374,65 @@
     opacity: 0.5;
     box-shadow: none;
   }
+
+  /*
+   * 页头横幅（2026-11-22 方案一「紫幕舞台」）。
+   *
+   * 首页的大横幅和每个板块的页头共用这一套：渐变底 + 白字，
+   * 横幅里的小胶囊、次按钮是半透明白（.hero-glass），主按钮是实白底（.hero-btn）。
+   * 一屏只有这一块大面积彩色，其余区域仍是白卡片——彩色越少，横幅越显眼。
+   */
+  .hero-surface {
+    position: relative;
+    overflow: hidden;
+    background: var(--hero);
+    box-shadow: var(--hero-shadow);
+    color: #fff;
+  }
+  .hero-glass {
+    background-color: rgb(255 255 255 / 0.14);
+    border: 1px solid rgb(255 255 255 / 0.26);
+    color: #fff;
+  }
+  a.hero-glass:hover,
+  button.hero-glass:hover:not(:disabled) {
+    background-color: rgb(255 255 255 / 0.22);
+  }
+  .hero-btn {
+    background-color: #fff;
+    color: hsl(var(--hero-ink));
+    font-weight: 600;
+    box-shadow: 0 8px 18px -8px rgb(0 0 0 / 0.35);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+  .hero-btn:hover {
+    box-shadow: 0 12px 24px -10px rgb(0 0 0 / 0.45);
+    transform: translateY(-1px);
+  }
+  /* 页头右侧的次要按钮（如「填入示例」）原本按浅底写成 text-primary，放进横幅后统一改白字 */
+  .hero-surface .hero-action :is(a, button) {
+    color: #fff;
+  }
+
+  /*
+   * 打印（月报要存 PDF 发客户）：浏览器打印默认不印背景色，横幅会变成白底白字、标题整个消失。
+   * 打印时横幅退成普通黑字标题，不印渐变。
+   */
+  @media print {
+    .hero-surface,
+    .hero-surface * {
+      color: #111 !important;
+    }
+    .hero-surface {
+      background: none !important;
+      box-shadow: none !important;
+      border: 1px solid #ddd;
+    }
+    .hero-glass {
+      background: none !important;
+      border-color: #ddd !important;
+    }
+  }
 }
 
 @layer utilities {
@@ -364,10 +446,12 @@
     .theme-transition,
     .theme-transition *,
     .glass-interactive,
-    .btn-brand {
+    .btn-brand,
+    .hero-btn {
       transition: none !important;
     }
     .glass-interactive:hover,
+    .hero-btn:hover,
     .btn-brand:active:not(:disabled) {
       transform: none;
     }

@@ -114,37 +114,37 @@ export default function MembershipPage() {
 
   return (
     <div className="max-w-7xl mx-auto p-6">
-      {/* 页头 */}
-      <div className="text-center mb-12">
-        <h1 className="text-2xl sm:text-4xl font-bold text-foreground mb-4">
+      {/* 页头横幅（2026-11-22 方案一）：标题、当前套餐、计费规则都放进渐变横幅，文字不变 */}
+      <div className="hero-surface mb-12 rounded-[26px] px-5 py-8 text-center sm:px-10 sm:py-10">
+        <h1 className="text-2xl sm:text-4xl font-bold mb-4">
           升级会员，获得更多创作额度
         </h1>
-        <p className="text-lg text-muted-foreground">
+        <p className="text-lg text-white/85">
           全部会员开放全部创作板块；专业会员、高频会员另含深度研究报告（带出处的联网研究）
         </p>
 
         {/* 当前状态。到期时间在这之前全站没有任何地方显示 */}
         {status && (
-          <div className="mx-auto mt-6 inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl border border-border bg-muted/40 px-5 py-3 text-sm">
-            <span className="text-muted-foreground">当前：</span>
-            <span className="font-semibold text-foreground">{status.planName}</span>
-            {status.permanent && <span className="text-muted-foreground">长期有效</span>}
+          <div className="hero-glass mx-auto mt-6 inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl px-5 py-3 text-sm">
+            <span className="text-white/80">当前：</span>
+            <span className="font-semibold">{status.planName}</span>
+            {status.permanent && <span className="text-white/80">长期有效</span>}
             {status.endDate && (
-              <span className="text-muted-foreground">
+              <span className="text-white/80">
                 {fmtDate(status.endDate)} 到期
                 {status.daysLeft !== null && (
-                  <span className={status.daysLeft <= 7 ? "ml-1 font-medium text-amber-500" : "ml-1"}>
+                  <span className={status.daysLeft <= 7 ? "ml-1 font-medium text-amber-200" : "ml-1"}>
                     （还剩 {status.daysLeft} 天）
                   </span>
                 )}
               </span>
             )}
             {status.expired && (
-              <span className="text-amber-500">
+              <span className="text-amber-200">
                 {status.expired.planName}已于 {fmtDate(status.expired.endDate)} 到期
               </span>
             )}
-            <Link href="/dashboard/account" className="text-primary hover:underline">
+            <Link href="/dashboard/account" className="font-semibold text-white hover:underline">
               订单与账户 →
             </Link>
           </div>
@@ -154,10 +154,11 @@ export default function MembershipPage() {
           原来这里有月付/年付切换。2026-09-27 起所有会员一律按月收费，切换撤掉，
           换成一句规则——没用完的不累计，付钱之前就得说清楚。
         */}
-        <p className="mx-auto mt-6 max-w-xl text-[13px] leading-relaxed text-muted-foreground">
+        <p className="mx-auto mt-6 max-w-xl text-[13px] leading-relaxed text-white/80">
           {PAID_PERIOD_NOTE}。免费版是新账号的一次性体验额度，用完不再重置。
         </p>
-        <div className="mt-3"><WebSearchQuota /></div>
+        {/* 这个小组件按浅底写的灰字，放在横幅里改成白字 */}
+        <div className="mt-3 [&_.text-muted-foreground]:text-white/80 [&_.text-primary]:text-white"><WebSearchQuota /></div>
       </div>
 
       {/* 两类购买方式：包月会员 / 次数包（毛玻璃卡片，见 PurchaseKindSwitch）。销售关闭时不显示 */}
@@ -262,7 +263,7 @@ export default function MembershipPage() {
                         ? "bg-muted text-muted-foreground cursor-not-allowed"
                         : plan.popular
                         ? "brand-gradient text-white hover:from-purple-700 hover:to-pink-700"
-                        : "bg-primary text-white hover:opacity-90"
+                        : "bg-primary text-primary-foreground hover:opacity-90"
                     }`}
                   >
                     {label}

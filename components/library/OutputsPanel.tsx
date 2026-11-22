@@ -164,7 +164,7 @@ export function OutputsPanel({ profileId, q, from = "", to = "", onCounts }: { p
       <div className="mb-4 flex flex-wrap gap-1.5">
         {OUTPUT_LIBRARIES.filter((l) => counts[l.id]).map((l) => (
           <button key={l.id} type="button" onClick={() => { setLib(l.id); setOpen(null); setContinuing(null); }} aria-pressed={lib === l.id}
-            className={`rounded-lg px-3 py-1.5 text-[13px] transition-colors ${lib === l.id ? "bg-primary text-white" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
+            className={`rounded-lg px-3 py-1.5 text-[13px] transition-colors ${lib === l.id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
             {l.label}<span className="ml-1 opacity-70">{counts[l.id]}</span>
           </button>
         ))}
@@ -206,7 +206,7 @@ export function OutputsPanel({ profileId, q, from = "", to = "", onCounts }: { p
 
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" onClick={() => toggleContinue(it.id)} disabled={loadingBody === it.id}
-                  className="flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[12.5px] font-medium text-white hover:opacity-90 disabled:opacity-60">
+                  className="flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[12.5px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60">
                   {loadingBody === it.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}
                   {continuing === it.id ? "收起" : "继续创作 / 收藏"}
                 </button>

@@ -149,16 +149,37 @@ export default function WorksPage() {
   const shown = works ?? [];
 
   return (
-    <div className="mx-auto max-w-4xl p-6">
-      <header className="mb-5">
-        <h1 className="flex items-center gap-2 text-2xl font-bold text-foreground">
-          <ListChecks className="h-6 w-6 text-primary" />
-          创作进度
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          每一条内容做到哪一步、拍没拍、发没发。点任何一个环节都能打开接着做；收藏的好素材在
-          <Link href="/dashboard/library" className="mx-1 text-primary hover:underline">素材库</Link>
-        </p>
+    <div className="mx-auto max-w-5xl p-4 sm:p-6">
+      {/* 页头横幅（2026-11-22 方案一）：四个分组的数量做成横幅里的胶囊，点一下就筛到那一组 */}
+      <header className="hero-surface mb-5 rounded-[22px] px-5 py-5 sm:px-6">
+        <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+          <span className="hero-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px]">
+            <ListChecks className="h-[22px] w-[22px]" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-[21px] font-bold tracking-tight">创作进度</h1>
+            <p className="mt-1 text-[13px] leading-relaxed text-white/85">
+              每一条内容做到哪一步、拍没拍、发没发。点任何一个环节都能打开接着做；收藏的好素材在
+              <Link href="/dashboard/library" className="mx-1 font-semibold text-white underline-offset-2 hover:underline">素材库</Link>
+            </p>
+          </div>
+        </div>
+        {counts && counts.all > 0 && (
+          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {(["active", "toShoot", "shot", "published"] as const).map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setFilter(g)}
+                aria-pressed={filter === g}
+                className={`hero-glass rounded-[14px] px-3.5 py-2.5 text-left ${filter === g ? "!bg-white/30 ring-1 ring-white/70" : ""}`}
+              >
+                <span className="block text-[11.5px] text-white/80">{FILTERS.find((f) => f.id === g)!.label}</span>
+                <span className="text-[26px] font-bold leading-tight tabular-nums">{count(g)}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </header>
       {/* 账号作品概况：导入文件、分析内容配比和反馈；结果给选题、方向等规划类板块用 */}
       <AccountDiagnosis />
@@ -182,24 +203,13 @@ export default function WorksPage() {
         }} /></div>
       )}
 
-      {counts && counts.all > 0 && (
-        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {(["active", "toShoot", "shot", "published"] as const).map((g) => (
-            <button key={g} type="button" onClick={() => setFilter(g)} className={`glass-panel rounded-xl px-3 py-2.5 text-left ${filter === g ? "ring-1 ring-primary" : ""}`}>
-              <span className="block text-[11.5px] text-muted-foreground">{FILTERS.find((f) => f.id === g)!.label}</span>
-              <span className={`text-xl font-semibold ${g === "toShoot" && count(g) ? "text-amber-500" : "text-foreground"}`}>{count(g)}</span>
-            </button>
-          ))}
-        </div>
-      )}
-
       <div className="mb-4 flex flex-wrap gap-1.5">
         {FILTERS.map((f) => (
           <button
             key={f.id}
             onClick={() => setFilter(f.id)}
             className={`rounded-lg px-3 py-1.5 text-[13px] transition-colors ${
-              filter === f.id ? "bg-primary text-white" : "bg-muted text-muted-foreground hover:text-foreground"
+              filter === f.id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"
             }`}
           >
             {f.label}

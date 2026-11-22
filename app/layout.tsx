@@ -28,13 +28,14 @@ const themeInitScript = `
     }
     // 配色方案同样要在首屏前定好，否则会先闪一下默认色再切换。
     // 默认值需与 components/theme/palettes.ts 的 DEFAULT_PALETTE 一致。
-    var palette = localStorage.getItem('xiaosong-palette') || 'midnight';
+    // 紫霞（default）是 globals.css 的基准色，靠「不设 data-palette」生效
+    var palette = localStorage.getItem('xiaosong-palette') || 'default';
     if (palette !== 'default') {
       document.documentElement.setAttribute('data-palette', palette);
     }
   } catch (e) {
+    // 读不到存储时用默认的紫霞：只加深色，不设配色属性
     document.documentElement.classList.add('dark');
-    document.documentElement.setAttribute('data-palette', 'midnight');
   }
 })();
 `;

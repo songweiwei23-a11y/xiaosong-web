@@ -222,7 +222,7 @@ export default function LibraryPage() {
 
   const chip = (active: boolean, onClick: () => void, label: string, n?: number, key?: string) => (
     <button key={key ?? label} type="button" onClick={onClick} aria-pressed={active}
-      className={`rounded-lg px-3 py-1.5 text-[13px] transition-colors ${active ? "bg-primary text-white" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
+      className={`rounded-lg px-3 py-1.5 text-[13px] transition-colors ${active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
       {label}{typeof n === "number" && <span className="ml-1 opacity-70">{n}</span>}
     </button>
   );
@@ -232,14 +232,19 @@ export default function LibraryPage() {
 
   return (
     <div className="mx-auto max-w-4xl p-4 sm:p-6">
-      <header className="mb-5">
-        <h1 className="flex items-center gap-2 text-2xl font-bold text-foreground">
-          <Bookmark className="h-6 w-6 text-primary" />
+      {/* 页头横幅（2026-11-22 方案一） */}
+      <header className="hero-surface mb-5 flex flex-wrap items-start gap-x-4 gap-y-3 rounded-[22px] px-5 py-5 sm:px-6">
+        <span className="hero-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px]">
+          <Bookmark className="h-[22px] w-[22px]" />
+        </span>
+        <div className="min-w-0 flex-1">
+        <h1 className="text-[21px] font-bold tracking-tight">
           素材库
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 text-[13px] leading-relaxed text-white/85">
           你的创作资产都在这里：收藏的好内容、自己记下的真实素材，加上各板块生成过的全部结果（自动按选题库、脚本库……归好）。随时拿去继续创作
         </p>
+        </div>
       </header>
 
       <div className="mb-4 flex gap-1.5 overflow-x-auto border-b border-border" role="tablist" aria-label="素材库分区">
@@ -280,7 +285,7 @@ export default function LibraryPage() {
       {tab === "favorites" && (<>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => setRecording(recording ? null : {})}
-          className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[13px] font-medium text-white hover:opacity-90">
+          className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[13px] font-medium text-primary-foreground hover:opacity-90">
           <NotebookPen className="h-4 w-4" />记录真实素材
         </button>
         <a href={exportHref} download className="flex items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-[13px] text-muted-foreground hover:text-foreground">
@@ -361,7 +366,7 @@ export default function LibraryPage() {
                       className="w-full resize-y rounded-lg border border-primary bg-background px-3 py-2 text-[13.5px] leading-relaxed text-foreground outline-none" />
                     <div className="mt-2 flex justify-end gap-2">
                       <button type="button" onClick={() => setEditingBody(null)} className="rounded-lg px-3 py-1.5 text-[12.5px] text-muted-foreground hover:text-foreground">取消</button>
-                      <button type="button" onClick={saveBody} className="flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[12.5px] font-medium text-white"><Check className="h-3.5 w-3.5" />保存</button>
+                      <button type="button" onClick={saveBody} className="flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[12.5px] font-medium text-primary-foreground"><Check className="h-3.5 w-3.5" />保存</button>
                     </div>
                   </div>
                 ) : (
@@ -376,7 +381,7 @@ export default function LibraryPage() {
 
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" onClick={() => toggleContinue(it.id)} disabled={loadingBody === it.id}
-                  className="flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[12.5px] font-medium text-white hover:opacity-90 disabled:opacity-60">
+                  className="flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[12.5px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60">
                   {loadingBody === it.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Wand2 className="h-3.5 w-3.5" />}{continuing === it.id ? "收起" : "继续创作"}
                 </button>
                 <button type="button" onClick={() => toggleOpen(it.id)} className="rounded-lg px-3 py-1.5 text-[12.5px] text-muted-foreground hover:text-foreground">

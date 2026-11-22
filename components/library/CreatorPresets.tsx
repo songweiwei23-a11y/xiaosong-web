@@ -92,7 +92,7 @@ export function CreatorPresets() {
       </p>
       <div className="mb-4 flex flex-wrap gap-2">
         <button type="button" onClick={() => setDraft({ ...EMPTY, profileId: getActiveProfileId() })}
-          className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[13px] font-medium text-white hover:opacity-90"><Plus className="h-4 w-4" />新建预设</button>
+          className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[13px] font-medium text-primary-foreground hover:opacity-90"><Plus className="h-4 w-4" />新建预设</button>
         {visible.length > 0 && <button type="button" onClick={exportAll} className="flex items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-[13px] text-muted-foreground hover:text-foreground"><Download className="h-4 w-4" />导出全部</button>}
       </div>
 
@@ -123,7 +123,7 @@ export function CreatorPresets() {
               </div>
               <div className="mt-3">
                 <button type="button" disabled={busy === p.id} onClick={() => act(p, p.is_active ? "unadopt" : "adopt")}
-                  className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-[12.5px] font-medium disabled:opacity-60 ${p.is_active ? "bg-muted text-muted-foreground hover:text-foreground" : "bg-primary text-white hover:opacity-90"}`}>
+                  className={`flex items-center gap-1 rounded-lg px-3 py-1.5 text-[12.5px] font-medium disabled:opacity-60 ${p.is_active ? "bg-muted text-muted-foreground hover:text-foreground" : "bg-primary text-primary-foreground hover:opacity-90"}`}>
                   {busy === p.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{p.is_active ? "停用" : "采用"}
                 </button>
               </div>
@@ -224,7 +224,7 @@ function PresetForm({ draft: initial, profiles, onCancel, onSaved }: { draft: Dr
 
       <div className="mt-4 flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="rounded-lg px-4 py-2 text-[13px] text-muted-foreground hover:text-foreground">取消</button>
-        <button type="button" onClick={save} disabled={saving || !d.name.trim()} className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50">
+        <button type="button" onClick={save} disabled={saving || !d.name.trim()} className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50">
           {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}保存
         </button>
       </div>

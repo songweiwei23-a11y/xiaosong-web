@@ -52,7 +52,7 @@ export function PlanStarter({ defaultIndustry, disabled, onStart, onClose, fileN
     });
   };
 
-  const chip = (on: boolean) => `rounded-lg px-2.5 py-1 text-xs ${on ? "bg-primary text-white" : "bg-muted text-muted-foreground hover:text-foreground"}`;
+  const chip = (on: boolean) => `rounded-lg px-2.5 py-1 text-xs ${on ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`;
   const field = "w-full rounded-lg border border-border bg-background/60 px-3 py-2 text-sm text-foreground outline-none focus:border-primary";
   return (
     <div className="mb-2 max-h-[60dvh] overflow-y-auto rounded-xl border border-primary/40 bg-card p-3 sm:p-4">
