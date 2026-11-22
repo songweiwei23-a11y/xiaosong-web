@@ -15,7 +15,11 @@ export const CREATIVE_WINDOW_RULES = [
 type HistoryRow = { task_type: string; result: string; input_data: Record<string, unknown> | null };
 
 /** 只带成稿摘要。已有会话也可能包含后来被校对替换的草稿。 */
-export async function loadCreativeWindowHistory(userId: string, profileId: string | null, taskType: string): Promise<string> {
+/**
+ * skipSameTask：创作方向、内容规划不要同板块的 160 字摘要（去掉标题后正好是「思路」那段，一个方向名都没有），
+ * 同板块避重改走 lib/planning-history 的结构化清单（2026-11-22）。
+ */
+export async function loadCreativeWindowHistory(userId: string, profileId: string | null, taskType: string, options: { skipSameTask?: boolean } = {}): Promise<string> {
   try {
     const filter = historyProfileFilter(profileId || 'default')!;
     const { data, error } = await getServiceSupabase()
@@ -30,8 +34,8 @@ export async function loadCreativeWindowHistory(userId: string, profileId: strin
     if (error) throw error;
 
     const rows = (data ?? []) as HistoryRow[];
-    const same = rows.filter((row) => row.task_type === taskType).slice(0, 4);
-    const related = rows.filter((row) => row.task_type !== taskType).slice(0, 3);
+    const same = options.skipSameTask ? [] : rows.filter((row) => row.task_type === taskType).slice(0, 4);
+    const related = rows.filter((row) => row.task_type !== taskType && !(options.skipSameTask && ['创作方向', '内容规划'].includes(row.task_type))).slice(0, 3);
     const entries = [...same, ...related].map(({ task_type, result, input_data }) => {
       if (!result?.trim()) return '';
       const text = result.slice(0, 3000);

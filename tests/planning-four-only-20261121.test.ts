@@ -16,6 +16,8 @@ import { buildStoryboardPrompt } from '@/lib/storyboard-standards';
 const policy = planningFourOnlyPolicy('direction');
 const four = FOUR_SCRIPT_CHOICES.find(c => c.name === '晒过程·过程展示')!;
 
+// 2026-11-22：一批里同一个主元素最多占四成（软问题），测试卡按序号轮换元素，免得主角测试被元素集中带偏
+const ELEMENTS = ['成本', '反差', '人群', '怀旧', '最差', '头牌'];
 const card = (n: number, pgp: string, writer: string, extra = '') => [
   `### 方向${n}：方向${n}`,
   '- **视频目的**：流量型',
@@ -23,7 +25,7 @@ const card = (n: number, pgp: string, writer: string, extra = '') => [
   '- **目标人群与时刻**：附近上班族中午赶时间的时候',
   `- **写作对象**：${writer}`,
   '- **证据/待取材**：待观察：拍午高峰出餐的计时记录',
-  '- **爆款元素**：成本｜镜头里数出每份用料',
+  `- **爆款元素**：${ELEMENTS[(n - 1) % ELEMENTS.length]}｜镜头里数出每份用料`,
   '- **内容类型**：四大脚本·晒过程·过程展示',
   '- **内容方向**：午高峰后厨出餐的门道',
   extra,
@@ -115,12 +117,15 @@ describe('方向卡验收：母题齐全、无 36 计、无伪差异', () => {
 });
 
 describe('主角集中度：只定点补写，不算不合格', () => {
-  const subjects = (names: string[]) => names.map((n, i) => card(i + 1, `${n}（本店）× 货${i} × 场${i}`, '写作对象' + i)).join('');
+  // 母题摘要要各不相同，才只测主角集中度（不触发伪差异）
+  const MOMENTS = ['早上赶地铁', '午休点外卖', '下班顺路', '周末带娃', '下雨不想出门', '深夜加班'];
+  const subjects = (names: string[]) => names.map((n, i) => card(i + 1, `${n}（本店）× 第${i}号货品${'甲乙丙丁戊己'[i]} × 第${i}号场景`, MOMENTS[i] + '的' + '甲乙丙丁戊己'[i] + '类客人')).join('');
   it('同一主角超过一半，多出来的卡被挑出来换人，标成软问题', () => {
     const issues = planningCardIssues(subjects(['主厨老王', '主厨老王', '熟客', '主厨老王', '主厨老王', '供货方']));
     expect(issues).toHaveLength(1);
     expect(issues[0]).toMatchObject({ index: 4, soft: true });
     expect(issues[0].reason).toContain('主厨老王');
+    expect(issues[0].reason).toContain('出镜人');
   });
   it('6 张以上主角少于 3 种也要换一个', () => {
     const issues = planningCardIssues(subjects(['老板', '老板', '老板', '熟客', '熟客', '熟客']));
@@ -133,7 +138,11 @@ describe('主角集中度：只定点补写，不算不合格', () => {
   });
   it('提示词写明主角轮换和八大元素', () => {
     const p = buildDirectionPrompt({ purposes: ['store'], formats: ['any'], count: 10, depth: 'quick', industry: '社区面馆' });
-    expect(p).toContain('主角至少用到 3 种');
+    expect(p).toContain('主角至少用到 3 类不同角色');
+    // 不再给通用主角清单（2026-11-22）：人货场只从这个账号自己的素材里来
+    expect(p).not.toContain('隔壁商户');
+    expect(p).not.toContain('打烊后');
+    expect(p).not.toContain('串串');
     expect(p).toContain('不要用成交理由或计名当元素');
   });
 });
@@ -177,8 +186,8 @@ describe('月度修正版：四大脚本专用时带母题字段', () => {
     expect(slots.every(m => m[2] === '四大脚本')).toBe(true);
     expect(slots.length).toBeLessThanOrEqual(11);
     const cards = slots.map((m, i) => ({
-      slot: Number(m[1]), title: '取材范围' + i, route: '晒过程·过程展示', element: '成本', hook: '镜头里数出每份用料', scope: '后厨和出餐口', why: '素材每天都有',
-      pgp: '人' + i + '×货' + i + '×场' + i, moment: '午高峰赶时间的时候', writer: '写作对象人群' + i, evidence: '待观察：拍出餐计时',
+      slot: Number(m[1]), title: '取材范围' + i, route: '晒过程·过程展示', element: ELEMENTS[i % ELEMENTS.length], hook: '镜头里数出每份用料', scope: '后厨和出餐口', why: '素材每天都有',
+      pgp: '人' + i + '×货' + i + '×场' + i, moment: ['早上赶地铁','午休点外卖','下班顺路','周末带娃','下雨天','深夜加班','开学季','发工资那天','换季','节前采购','体检后','搬新家'][i] + '的时候', writer: ['学生','宝妈','上班族','老人','游客','同行','新手','熟客','白领','家长','情侣','外卖骑手'][i] + '这类读者', evidence: '待观察：拍出餐计时',
     }));
     const noMother = cards.map(c => ({ ...c, pgp: '' }));
     expect(plan.render(JSON.stringify({ cards: noMother, strategy: '按人货场拉开', avoid: ['不拍甩卖'] }))).toBeNull();

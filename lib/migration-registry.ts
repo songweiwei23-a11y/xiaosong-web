@@ -387,6 +387,11 @@ export const MIGRATION_REGISTRY: MigrationEntry[] = [
     columns: [{"table":"result_feedback","column":"event_id"},{"table":"result_feedback","column":"generation_task_id"},{"table":"result_feedback","column":"history_id"},{"table":"result_feedback","column":"result_version"},{"table":"result_feedback","column":"topic_instance_id"},{"table":"result_feedback","column":"work_id"}],
   },
   {
+    file: "20261122_account_updates.sql",
+    tables: ["account_updates","planning_inventories"],
+    columns: [],
+  },
+  {
     file: "admin_logs.sql",
     tables: ["admin_logs"],
     columns: [],

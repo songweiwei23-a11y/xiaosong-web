@@ -38,6 +38,11 @@ import { waitForDifyMessage } from '@/lib/dify-recover';
 import { getServiceSupabase } from '@/lib/admin-auth';
 import { DURABLE_CREATIVE_TASKS, loadCreativeMemory, ownsCreativeProfile, persistCreativeHistory } from '@/lib/creative-history';
 import { CREATIVE_WINDOW_RULES, loadCreativeWindowHistory } from '@/lib/creative-window';
+import { FRESH_PLANNING_TASKS, loadPlanningHistory, planningHistoryBlock } from '@/lib/planning-history';
+import { buildPlanningSeeds, loadOrBuildInventory, loadStrategyWeights, planningSeedEnabled } from '@/lib/planning-seed-server';
+import { fillPlanningSeedSlot, PLANNING_SEED_FALLBACK } from '@/lib/planning-seed-slot';
+import { accountUpdatesBlock, UPDATE_SCOPE_BY_TASK, type AccountUpdate } from '@/lib/account-updates';
+import { loadAccountUpdates } from '@/lib/account-updates-load';
 import { PROFILE_UUID } from '@/lib/profile-history';
 import { prepareWebSearch } from '@/lib/web-search-quota';
 import { difyWebStatus } from '@/lib/dify-web-status';
@@ -134,6 +139,12 @@ export async function POST(req: NextRequest) {
     let factMaterial = '';
     // 档案的人设事实卡（年限修复用）：没有档案时为空
     let personaFacts: unknown = null;
+    // 档案全文（素材盘点用）和账号近况（lib/account-updates）；没有档案时为空
+    let profileFull: Record<string, unknown> | null = null;
+    let accountUpdates: AccountUpdate[] = [];
+    let updatesBlock = '';
+    // 方向、规划本批种子（lib/planning-seed-server）的记录：补写备用组合、版本、缺口，只给程序，不进正文
+    let planningSeedInfo: { spareSeeds?: string[]; seedVersion?: string; shortage?: string; seeds?: string[] } = {};
 
     // 原始用户输入必须在任何改写之前固定下来。
     // 之前只在“已有历史”分支里赋值，导致会话首轮的用户消息永远不入库，
@@ -188,10 +199,14 @@ export async function POST(req: NextRequest) {
     const requestedTopics = Number.isInteger(topicCount) && topicCount > 0 ? Math.min(topicCount, TOPIC_BATCH_MAX) : undefined;
     const priorTopics = topicTask ? await loadPriorTopicSections(guard.userId!, profileId) : [];
     if (historyDb && !explicitCreation) query += await loadCreativeMemory(historyDb, guard.userId!, body.taskType, historyProfileId);
+    // 创作方向、内容规划（2026-11-22 同质化整改）：不续接旧会话；同板块历史改成结构化的「近期已出」清单（lib/planning-history）
+    const planningTask = FRESH_PLANNING_TASKS.has(body.taskType);
+    const planningHistory = planningTask && historyDb ? await loadPlanningHistory(historyDb, guard.userId!, historyProfileId) : [];
     if (creativeWindow) {
-      query += await loadCreativeWindowHistory(guard.userId!, profileId, body.taskType);
+      query += await loadCreativeWindowHistory(guard.userId!, profileId, body.taskType, { skipSameTask: planningTask });
       query += CREATIVE_WINDOW_RULES;
     }
+    if (planningTask) query += planningHistoryBlock(planningHistory);
 
     /*
      * 选题：把"已经出过的"明明白白告诉模型，禁止重出。
@@ -244,6 +259,8 @@ export async function POST(req: NextRequest) {
         const brief = pos.find((x) => x.positioning_type === '创作简报')?.full_content ?? '';
         factMaterial = [JSON.stringify(full ?? {}), active, brief].join('\n');
         const profile = full as Record<string, unknown> | null;
+        profileFull = profile;
+        if (UPDATE_SCOPE_BY_TASK[body.taskType]) accountUpdates = await loadAccountUpdates(db, guard.userId!, pid);
         if (profile) {
           const facts = ['product_category', 'account_track', 'competitive_advantage', 'unique_selling_point', 'team_structure', 'content_restrictions', 'avoid_content', 'persona_facts']
             .map((key) => [key, profile[key]]).filter(([, value]) => Boolean(value));
@@ -252,6 +269,8 @@ export async function POST(req: NextRequest) {
         personaFacts = (full as { persona_facts?: unknown } | null)?.persona_facts ?? null;
       }
       query += profileFactsBlock(profileRow);
+      updatesBlock = accountUpdatesBlock(accountUpdates, UPDATE_SCOPE_BY_TASK[body.taskType]);
+      query += updatesBlock;
       const said = (v: unknown) => (typeof v === 'string' ? v.slice(0, 2000) : '');
       // 用户原话可能在连续设置、个人要求，或页面带来的最初原话里（自由对话 → 方向 → 选题这条链上就是后者）
       query += factGuardTail(userDonts([creationSettings.userIntent, creationSettings.notes, said(body.inputs?.personalRequirement), said(body.inputs?.originContent), said(body.historyInput?.originContent)]));
@@ -378,7 +397,8 @@ export async function POST(req: NextRequest) {
         headers: { 'Content-Type': 'application/json', 'Retry-After': '30' },
       });
     }
-    const existingConversationId = creativeWindow
+    // 方向、规划每次开新会话：续接时模型看得到上一次整份成稿，会照着再写一遍（2026-11-22 排查，同档案相邻两次约 26–29% 几乎一样）
+    const existingConversationId = planningTask ? null : creativeWindow
       ? await getDifyConversationId(guard.userId!, profileId, 'creation', lane)
       : isolated ? null : await getDifyConversationId(guard.userId!, profileId);
     if (existingConversationId) difyRequestBody.conversation_id = existingConversationId;
@@ -401,9 +421,35 @@ export async function POST(req: NextRequest) {
         scope ? '本轮显式选择的创作要求：' + scope : '',
         mixAllocation,
         settingsBlock,
+        updatesBlock.trim(),
         '历史只用于避重。补充候选也必须逐条经过同样的事实和拍法核对。',
         DIRECTION_TOPIC_DELIVERY,
       ].filter(Boolean).join('\n\n');
+    }
+    // 创作方向、内容规划：按素材盘点 + 账号近况 + 近期已出抽本批组合种子，填进提示词占位（2026-11-22）
+    if (planningTask) {
+      const pid = typeof profileId === 'string' && PROFILE_UUID.test(profileId) ? profileId : null;
+      const seeded = await traced('planning_seed', async () => {
+        try {
+          const db = getServiceSupabase();
+          const inventory = pid && profileFull && planningSeedEnabled()
+            ? (await loadOrBuildInventory(db, guard.userId!, pid, profileFull, async (prompt) => {
+              const r = await askDify(prompt, guard.userId!, '', { signal: AbortSignal.timeout(45_000) }).catch(() => null);
+              return r && r.ok ? r.text : null;
+            })).inventory
+            : null;
+          const out = buildPlanningSeeds({
+            taskType: body.taskType, query, count: Number(body.historyInput?.count ?? body.inputs?.count) || undefined,
+            requestId: String(body.requestId || reservation?.requestId || Date.now()), inventory, updates: accountUpdates,
+            history: planningHistory, industryKeys: profileIndustryKeys, weights: pid ? await loadStrategyWeights(db, guard.userId!, pid) : undefined,
+          });
+          return { ok: true, out };
+        } catch {
+          return { ok: false, out: null };
+        }
+      });
+      query = fillPlanningSeedSlot(query, seeded.out?.block ?? PLANNING_SEED_FALLBACK);
+      if (seeded.out) planningSeedInfo = seeded.out.info;
     }
     difyRequestBody.query = query;
     difyRequestBody.inputs.query = query;
@@ -693,6 +739,7 @@ export async function POST(req: NextRequest) {
               userId, profileId, query, searchQuery, creationSettings, expectedCount, boundedIntent,
               boundedTask, sourceForReview, factMaterial, personaFacts, topicTask, topicPlan, topicContext,
               priorTopics, previousTopic, requestedTopics, directionSeed, generationConversationId: generationConversationId || '', creativeWindow, rawResponse,
+              ...(planningTask ? { planning: { history: planningHistory.map((h) => h.line), ...planningSeedInfo } } : {}),
               ...(videoReport ? { videoImageIds: difyImageFiles(body.imageFileIds).files!.map((f) => f.upload_file_id) } : {}),
             };
             const state: ProcessingState = { fullResponse, capturedConversationId, capturedMessageId, completionTerminal, usageMetadata, outcome, nextStep: 0 };

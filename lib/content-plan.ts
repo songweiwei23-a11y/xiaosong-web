@@ -18,6 +18,10 @@ import { KEPT_RULES_1021 } from './tool-first-1021';
 import { fourOnlyPlanningRouteRule, PLANNING_DIVERGENCE_RULE, PLANNING_ELEMENT_FIELD, PLANNING_MOTHER_FIELDS, routeOptions, unverifiedPlanOutcome } from './script-route';
 import { routeCounts } from './tactic-mix';
 import { VIRAL_ELEMENTS } from './viral-elements';
+import { FOUR_ONLY_SYSTEM_NOTE, PLANNING_SEED_SLOT } from './planning-seed-slot';
+
+/** 内容规划一批最多几张方向卡（一张卡可以担多条） */
+export const PLAN_CARD_MAX = 10;
 
 export const CONTENT_PLAN_TASK_TYPE = '内容规划';
 
@@ -91,7 +95,7 @@ export interface ContentPlanInput {
   pickedRoutes?: string[];
 }
 
-function monthSlots(counts: Record<ContentRole, number>, count: number, scripts: number) {
+function monthSlots(counts: Record<ContentRole, number>, count: number, scripts: number, maxCards = 15) {
   const roles = CONTENT_ROLE_LIST.map(role => {
     const exact = counts[role] * scripts / count;
     return { role, four: Math.floor(exact), remainder: exact % 1 };
@@ -101,7 +105,7 @@ function monthSlots(counts: Record<ContentRole, number>, count: number, scripts:
     const n = four + Number(i < left);
     return [{ role, family: '四大脚本', n }, { role, family: '36计', n: counts[role] - n }].filter(slot => slot.n > 0);
   });
-  while (slots.length < Math.min(count, 15)) {
+  while (slots.length < Math.min(count, maxCards)) {
     const largest = slots.reduce((a, b) => a.n >= b.n ? a : b);
     const n = Math.floor(largest.n / 2);
     largest.n -= n;
@@ -198,6 +202,38 @@ export function monthlyRepairPlan(total: number, mix: ResolvedMix['mix'], share:
   return { prompt, render, remainingPrompt };
 }
 
+/**
+ * 内容规划漏写了排期表的几行（2026-11-22）：只补这几行，已有的卡一字不动。原来是整份按 JSON 模板重写。
+ * 新卡插在最后一张方向卡后面（「🗓 四周节奏」之前）。
+ */
+export function planMissingRowsRepair(markdown: string, rows: { slot: number; role: string; n: number }[], query: string) {
+  const prompt = [
+    '刚才的内容规划漏写了排期表里的几行。只补写这几张方向卡，已经写好的方向不要输出。',
+    PLANNING_DIVERGENCE_RULE,
+    fourOnlyPlanningRouteRule(),
+    '每张卡的字段：\n- **视频目的**：照抄排期表这一行\n' + PLANNING_MOTHER_FIELDS + '\n- **内容类型**：「四大脚本·」加完整结构名\n- **内容方向**：一两句话\n' + PLANNING_ELEMENT_FIELD + '\n- **本月条数**：照抄排期表这一行\n- **为什么**：一两句\n- **节奏**：放在第几周',
+    '要补的行（视频目的和本月条数照抄，不能改）：\n' + rows.map(r => `方向${r.slot}　${r.role}　${r.n}条`).join('\n'),
+    '已经写好的方向（新卡不能和它们是同一件事换说法）：\n' + markdown.split('\n').filter(l => /^#{2,4}\s*方向\s*\d+/.test(l)).join('\n'),
+    '这个账号的档案、目标和本月条件：\n' + query.split('## 📤 输出格式')[0].slice(-6000),
+    '直接输出补写的卡片 Markdown：每张以「### 方向N：」开头，N 用排期表的编号；只输出这几张卡。',
+  ].join('\n\n');
+  function apply(raw: string): string {
+    const wanted = new Set(rows.map(r => r.slot));
+    const cards = raw.split(/(?=^#{2,4}\s*方向\s*\d+)/m)
+      .filter(part => wanted.has(Number(part.match(/^#{2,4}\s*方向\s*(\d+)/)?.[1])) && part.trim().split('\n').length > 2)
+      .map(part => part.replace(/(?:\n\s*-{3,}\s*)+$/, '').trim());
+    if (!cards.length) return markdown;
+    const lines = markdown.split('\n');
+    let lastCard = -1;
+    lines.forEach((l, i) => { if (/^#{2,4}\s*方向\s*\d+/.test(l)) lastCard = i; });
+    if (lastCard < 0) return markdown + '\n\n' + cards.join('\n\n') + '\n';
+    let end = lines.length;
+    for (let i = lastCard + 1; i < lines.length; i++) if (/^#{1,4}\s/.test(lines[i])) { end = i; break; }
+    return [...lines.slice(0, end), '', cards.join('\n\n'), '', ...lines.slice(end)].join('\n').replace(/\n{4,}/g, '\n\n\n');
+  }
+  return { prompt, apply };
+}
+
 export function buildContentPlanPrompt(p: ContentPlanInput): string {
   const today = p.today ?? new Date();
   const month = monthLabel(today);
@@ -221,9 +257,12 @@ export function buildContentPlanPrompt(p: ContentPlanInput): string {
 - 所有方向的「本月条数」加起来必须正好 ${p.count} 条，每种目的的条数也必须和上面对上`);
   parts.push(fourOnlyPlanningRouteRule());
   // 先分出台数，模型负责每张卡的内容。全部方向都用四大脚本，结构按每张卡的母题选。
-  const slots = monthSlots(counts, p.count, p.count);
+  // 2026-11-22：方向卡最多 PLAN_CARD_MAX 张，一张卡可以担多条；原来拆到 15 张，同一目的被对半拆成几张没区别的卡
+  const slots = monthSlots(counts, p.count, p.count, PLAN_CARD_MAX);
   parts.push('本月排期表。每一行对应一张方向卡，按行填写目的、本月条数并独立策划，目的和条数照抄这一行、不能自己改；之后最多再写 3 个备选方向，本月条数填 0 条。\n' +
     slots.map((s, i) => `方向${i + 1}　${s.role}　${s.n}条`).join('\n'));
+  parts.push(PLANNING_SEED_SLOT);
+  parts.push(FOUR_ONLY_SYSTEM_NOTE);
   parts.push(`## 📤 输出格式（标题和字段名原样保留）
 
 # ${month}内容规划（共 ${p.count} 条）

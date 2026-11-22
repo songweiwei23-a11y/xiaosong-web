@@ -7,6 +7,7 @@ import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
 import { INPUT_CLS, TEXTAREA_CLS, GENERATE_BTN, chipCls } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
+import { AccountUpdatesPanel } from "@/components/workspace/AccountUpdatesPanel";
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
 import { HistoryPanel, type HistoryItem } from "@/components/workspace/HistoryPanel";
@@ -267,6 +268,8 @@ export default function DirectionPage() {
             </Field>
             <p className="text-[11.5px] leading-relaxed text-muted-foreground">脚本结构只用四大脚本：先按人货场、人群、目的和写作对象把方向拉开，再给每个方向配一个结构，选题、脚本、分镜沿用到底。</p>
           </CollapsibleSection>
+
+          <AccountUpdatesPanel profileId={(profile?.id as string | undefined) ?? null} />
 
           <CollapsibleSection title="按哪个账号来" defaultOpen>
             {ctxLoading ? (

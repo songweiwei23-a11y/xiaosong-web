@@ -7,6 +7,7 @@ import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
 import { INPUT_CLS, TEXTAREA_CLS, GENERATE_BTN, chipCls } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
+import { AccountUpdatesPanel } from "@/components/workspace/AccountUpdatesPanel";
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
 import { HistoryPanel, type HistoryItem } from "@/components/workspace/HistoryPanel";
@@ -244,6 +245,8 @@ export default function ContentPlanPage() {
               <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={TEXTAREA_CLS} placeholder="例如：老板不想出镜太多；不想拍成甩卖降价" />
             </Field>
           </CollapsibleSection>
+
+          <AccountUpdatesPanel profileId={(profile?.id as string | undefined) ?? null} />
 
           <CollapsibleSection title="按哪个账号来" defaultOpen>
             {ctxLoading ? (

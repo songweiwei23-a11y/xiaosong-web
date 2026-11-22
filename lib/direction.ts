@@ -12,6 +12,7 @@ import { DIRECTION_DESIGN_RULE } from './tactic-mix';
 import { creativeCraftRules } from './creative-craft';
 import { KEPT_RULES_1021 } from './tool-first-1021';
 import { SCRIPT_FAMILIES } from './viral-elements';
+import { FOUR_ONLY_SYSTEM_NOTE, PLANNING_SEED_SLOT } from './planning-seed-slot';
 import { fourOnlyPlanningRouteRule, PLANNING_DIVERGENCE_RULE, PLANNING_ELEMENT_FIELD, PLANNING_MOTHER_FIELDS } from './script-route';
 
 export const DIRECTION_TASK_TYPE = '创作方向';
@@ -65,9 +66,10 @@ export const HORIZON: Choice[] = [
   { id: 'long', label: '长期经营', hint: '' },
 ];
 
-export const DIRECTION_COUNT_MIN = 10;
+// 2026-11-22 同质化整改：默认从 20 改成 12，最少 6 个。同一个账号、同一个目的硬拆 20 个，人货场撑不起，只能换皮凑数
+export const DIRECTION_COUNT_MIN = 6;
 export const DIRECTION_COUNT_MAX = 40;
-export const DEFAULT_DIRECTION_COUNT = 20;
+export const DEFAULT_DIRECTION_COUNT = 12;
 
 export function clampDirectionCount(n: number): number {
   if (!Number.isFinite(n)) return DEFAULT_DIRECTION_COUNT;
@@ -135,7 +137,8 @@ export function buildDirectionPrompt(i: DirectionInput): string {
   const groundField = PLANNING_ELEMENT_FIELD + '\n';
   const dealField = '- **成交理由**：仅变现型填写，写本方向要用哪一个真实卖点及怎样在画面或案例中兑现；流量型、人设型写“不适用”。\n';
   const contentTypeField = `- **内容类型**：最后才选，写成「四大脚本·结构名」，按这个方向的母题挑最合适的一个。${fourOnlyPlanningRouteRule()}\n`;
-  const variabilityField = '- **裂变空间**：方向给共同的目的、范围和机制；不提供每期通用的标题句式、开场、人物轮换或固定事件顺序。每期从真实素材中另选观众问题、爆款元素、证据、镜头动作；沿用方向指定的唯一脚本结构；示例仅作灵感，禁止改名词照搬。若此方向天然容易被拍成同一个模板，写明哪些素材、问题和元素可用于打破模板。\n';
+  // 2026-11-22：原来要求每张卡写一段「如何打破模板」，每张都写成同一段套话；缩成一句
+  const variabilityField = '- **裂变空间**：一句话，这个方向往下还能从哪些不同的素材、观众问题拍出多条（不写通用标题句式、开场和固定流程，沿用方向指定的唯一脚本结构）\n';
   // 视频任务：这张方向卡要让观众做到什么，选题和脚本都照它走（内容树的 task 字段，2026-10-30）
   const taskField = `- **视频任务**：一句话，写清这条视频要让观众做到什么（停下来、信你、关注、来店等），和上面的视频目的一致\n`;
   const fields = DIRECTION_DESIGN_RULE + '\n' + PLANNING_MOTHER_FIELDS + '\n' + purposeField + groundField + dealField + contentTypeField + variabilityField + taskField + (full
@@ -177,7 +180,7 @@ ${goal}`;
     ? '## 📌 这个方向的思路\n三到五行：这个方向的核心是什么（主题、目的、为什么能起量），这个账号做它的最大优势和最大短板是什么。'
     : '## 📌 这个方向的思路\n三到五行：他的目的拆开是哪几件事、这个账号做这件事的最大优势和最大短板是什么，这一批方向怎么分工。';
   const scriptFamilies = SCRIPT_FAMILIES.map((s) => `- **${s.name}**（${s.purpose}）：${s.note}`).join('\n');
-  const tactics = ['## 四大脚本（薛老师）与爆款元素', scriptFamilies, '## 怎么把方向拉开（必须照做）', PLANNING_DIVERGENCE_RULE].join('\n\n') + '\n\n';
+  const tactics = ['## 四大脚本（薛老师）与爆款元素', scriptFamilies, '## 怎么把方向拉开（必须照做）', PLANNING_DIVERGENCE_RULE, PLANNING_SEED_SLOT, FOUR_ONLY_SYSTEM_NOTE].join('\n\n') + '\n\n';
   const mixTable = i.mixBlock?.trim()
     ? `## 📊 配比一览\n| 目的 | 条数 | 主要用什么类型 |\n三行，流量型 / 人设型 / 变现型。表格按实际安排汇总，每种目的都能使用四大脚本搭配爆款元素。方向中的打法只作灵感，不将某个公式扩展为所有内容的固定叙述模板。\n\n`
     : '';

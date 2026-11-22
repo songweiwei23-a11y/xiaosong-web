@@ -21,12 +21,13 @@ describe('创作方向默认勾选', () => {
 const base = { purposes: ['fans'], formats: ['any'], count: 5 as const, depth: 'quick' as const };
 
 describe('创作方向只给范围（2026-10-26）：目的、人群、形式、拍法都留给选题层', () => {
-  it('方向数最少 10 个，默认 20，可自由填', () => {
-    expect(clampDirectionCount(3)).toBe(10);
+  // 2026-11-22 同质化整改：默认 20 → 12、最少 10 → 6（同一账号同一目的硬拆 20 个只能换皮凑数）
+  it('方向数最少 6 个，默认 12，可自由填', () => {
+    expect(clampDirectionCount(3)).toBe(6);
     expect(clampDirectionCount(13)).toBe(13);
     expect(clampDirectionCount(999)).toBe(40);
     expect(clampDirectionCount(NaN)).toBe(DEFAULT_DIRECTION_COUNT);
-    expect(DEFAULT_DIRECTION_COUNT).toBe(20);
+    expect(DEFAULT_DIRECTION_COUNT).toBe(12);
   });
 
   it.skip('有思路、内容方向、切入角度、可展开的选题，并保留方向标题', () => {

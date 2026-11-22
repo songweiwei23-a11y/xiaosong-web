@@ -198,7 +198,9 @@ export const BOARD_MANIFESTS: BoardManifest[] = [
      * 已有的内容方向和爆款基因（别重复、接着长）、变现方式（目的要落到钱上）、拍摄条件（方向要拍得出来）
      */
     job: '带着目的找方向：要知道这个号定好的方向、说给谁听、凭什么信你、能拍什么、靠什么赚钱，方向才能既达到目的又拍得出来',
-    profile: ['monetize', 'viral', 'restrictions'],
+    // 2026-11-22：方向、规划页面另传了整份档案摘要（lib/profile-summary，已含变现、爆款基因、已有内容方向），
+    // 这里再切一遍等于同样的话说两遍，把模型往同一条主线上钉；和拆解、二创一样只切禁忌
+    profile: ['restrictions'],
     // 2026-10-19（方案 D）：方向不带简报，和选题一致。方向靠账号定位、内容定位、行业建议
     brief: [],
     dealReasons: true,

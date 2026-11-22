@@ -1,8 +1,8 @@
 import { askDify } from '@/lib/dify-task';
-import { canonicalFourScriptLabels, planHookRepair, planRouteIssue, planningCardIssues, planningCardRepair } from '@/lib/script-route';
+import { canonicalFourScriptLabels, planCardRouteIssues, planHookRepair, planRouteIssue, planningCardIssues, planningCardRepair, planningCardsOf, scheduleIssues, scheduleRowsOf, type PlanningCardIssue } from '@/lib/script-route';
 import { isPlanningFourOnlyPolicy } from '@/lib/creation-settings';
 import { DEFAULT_SCRIPT_SHARE, normalizeScriptShare } from '@/lib/tactic-mix';
-import { checkPlan, monthlyRepairPlan } from '@/lib/content-plan';
+import { checkPlan, monthlyRepairPlan, planMissingRowsRepair } from '@/lib/content-plan';
 import { CONTENT_ROLE_LIST } from '@/lib/content-roles';
 import type { ContentMix } from '@/lib/content-mix';
 import { reviewVerificationPrompt, combinedReviewUsage, reconcileReviewSpeechStats } from '@/lib/review-verification';
@@ -55,6 +55,11 @@ export interface ProcessingInput {
   generationConversationId: string;
   creativeWindow: boolean;
   rawResponse: string;
+  /**
+   * 创作方向、内容规划（2026-11-22）：history 是本档案近期已出的「方向名｜母题摘要」，用来挑和以前几乎一样的卡；
+   * spareSeeds 是抽样器多抽的、本批没用上的素材组合，补写时给要换的卡用。都只给程序和补写提示词，不进正文。
+   */
+  planning?: { history: string[]; spareSeeds?: string[]; seedVersion?: string; shortage?: string; seeds?: string[] };
   /** 视频拆解随消息发过的截图 id：补章节、补镜头卡片要再看图（见 lib/video-report） */
   videoImageIds?: string[];
 }
@@ -376,6 +381,8 @@ export async function processGeneration(
       }
     }, topicTask],
     ['plan_route_check', async () => {
+      // 本批种子只记进用量元数据（复盘达成率用），不进正文
+      if (input.planning?.seedVersion) usageMetadata = { ...usageMetadata, planning_seed: { version: input.planning.seedVersion, seeds: input.planning.seeds ?? [], shortage: input.planning.shortage ?? '' } };
       const settings = body.historyInput ?? body.inputs ?? {};
       const total = Number(settings.count);
       if (!Number.isSafeInteger(total) || total <= 0) return;
@@ -396,12 +403,6 @@ export async function processGeneration(
         const purpose = checkPlan(text, { mix, source: 'override', label: '本轮设置' }, total);
         return purpose.ok ? '' : '按视频目的核对，本月需要' + purpose.expected + '，实际为' + purpose.summary;
       };
-      // 「四大脚本·揭秘型」补成完整名称：只补大类，不改内容
-      if (fourOnly) fullResponse = canonicalFourScriptLabels(fullResponse);
-      const issue = check(fullResponse);
-      const spreadOnly = !issue && cardIssues(fullResponse).length > 0;
-      if (!issue && !spreadOnly) return;
-      send({ event: 'status', message: spreadOnly ? '有几个方向主角太集中，正在换人重写这几张' : '正在按所选脚本打法核对条数并调整内容' });
       const fillHooks = async (text: string) => {
         const hooks = planHookRepair(text);
         if (!hooks) return text;
@@ -412,6 +413,100 @@ export async function processGeneration(
         usageMetadata = combinedReviewUsage(usageMetadata, fill.completion.usage ?? {}, 'plan_route_repair');
         return tidy(holdUnsupported(hooks.apply(fill.text), factIssues).text);
       };
+      if (fourOnly) {
+        /*
+         * 四大脚本新链（2026-11-22 同质化整改）：只定点重写有问题的卡，合格卡一字不动，不再整份重写。
+         * 硬问题（36 计、缺母题字段、结构认不出、元素栏不对、排期对不上）修不好就报错并保留草稿，和原来一样；
+         * 软问题（主角或元素太集中、和同批或近期历史几乎一样）修不好照原样交付，只在页面状态里提示。
+         */
+        fullResponse = canonicalFourScriptLabels(fullResponse);
+        const rows = monthly ? scheduleRowsOf(query) : [];
+        const history = input.planning?.history ?? [];
+        const issuesOf = (text: string) => {
+          const all = [...planningCardIssues(text, { history }), ...planCardRouteIssues(text, monthly, factKnown), ...scheduleIssues(text, rows)];
+          const byIndex = new Map<number, PlanningCardIssue>();
+          // 同一张卡有硬有软时按硬的算；原因合并给补写
+          for (const issue of all) {
+            const prev = byIndex.get(issue.index);
+            byIndex.set(issue.index, prev ? { index: issue.index, reason: prev.reason + '；' + issue.reason, soft: Boolean(prev.soft && issue.soft) } : issue);
+          }
+          return [...byIndex.values()].sort((a, b) => a.index - b.index);
+        };
+        // 整批层面的硬问题（卡片数量、配比），补写一张张卡修不了
+        const batchIssue = (text: string) => {
+          const cards = planningCardsOf(text);
+          if (!cards.length) return '没有可识别的方向卡';
+          if (!monthly) return '';
+          const missing = rows.filter(r => !cards.some(c => Number(c.match(/^#{2,4}\s*方向\s*(\d+)/)?.[1]) === r.slot));
+          if (missing.length) return '排期表的' + missing.map(r => '方向' + r.slot).join('、') + '没有写成方向卡';
+          if (!mix || !CONTENT_ROLE_LIST.every(role => Number.isFinite(mix[role]))) return '';
+          const purpose = checkPlan(text, { mix, source: 'override', label: '本轮设置' }, total);
+          return purpose.ok ? '' : '按视频目的核对，本月需要' + purpose.expected + '，实际为' + purpose.summary;
+        };
+        const hardCount = (text: string) => issuesOf(text).filter(i => !i.soft).length + (batchIssue(text) ? 100 : 0);
+        const softCount = (text: string) => issuesOf(text).filter(i => i.soft).length;
+        const before = issuesOf(fullResponse);
+        if (!before.length && !batchIssue(fullResponse)) return;
+        send({ event: 'status', message: before.every(i => i.soft) && !batchIssue(fullResponse) ? '有几个方向和别的方向或以前出过的较像，正在只换这几张' : '有几张方向卡没写全，正在只补这几张' });
+        let current = fullResponse;
+        // 内容规划漏了排期行：只补漏掉的那几行
+        const missingRows = monthly ? rows.filter(r => !planningCardsOf(current).some(c => Number(c.match(/^#{2,4}\s*方向\s*(\d+)/)?.[1]) === r.slot)) : [];
+        if (missingRows.length) {
+          const add = planMissingRowsRepair(current, missingRows, query);
+          const fill = await traced('plan_rows_repair', () => askDify(add.prompt, userId, '', {
+            conversationId: generationConversationId || undefined, signal: AbortSignal.timeout(180_000),
+          })).catch(() => null);
+          if (fill?.ok) {
+            usageMetadata = combinedReviewUsage(usageMetadata, fill.completion.usage ?? {}, 'plan_route_repair');
+            current = canonicalFourScriptLabels(tidy(holdUnsupported(add.apply(fill.text), factIssues).text));
+          }
+        }
+        const spare = [...(input.planning?.spareSeeds ?? [])];
+        for (let round = 0; round < 2; round++) {
+          const issues = issuesOf(current);
+          if (!issues.length) break;
+          const seeds = new Map<number, string>();
+          for (const issue of issues) if (issue.soft && spare.length) seeds.set(issue.index, spare.shift()!);
+          const repair = planningCardRepair(current, issues, seeds);
+          if (!repair) break;
+          const fill = await traced('plan_card_repair', () => askDify(repair.prompt, userId, '', {
+            conversationId: generationConversationId || undefined, signal: AbortSignal.timeout(180_000),
+          })).catch(() => null);
+          if (!fill?.ok) break;
+          usageMetadata = combinedReviewUsage(usageMetadata, fill.completion.usage ?? {}, 'plan_route_repair');
+          const next = canonicalFourScriptLabels(tidy(holdUnsupported(repair.apply(fill.text), factIssues).text));
+          // 补写稿更好才采用：硬问题变少，或硬问题不变、软问题变少
+          const [h0, s0, h1, s1] = [hardCount(current), softCount(current), hardCount(next), softCount(next)];
+          if (!(h1 < h0 || (h1 === h0 && s1 < s0))) break;
+          current = next;
+        }
+        if (issuesOf(current).some(i => i.reason.includes('爆款元素一栏'))) {
+          const patched = await fillHooks(current);
+          if (hardCount(patched) <= hardCount(current)) current = patched;
+        }
+        if (hardCount(current) === 0) {
+          fullResponse = current;
+          const left = softCount(current);
+          usageMetadata = { ...usageMetadata, planning_check: { before: before.length, soft_left: left } };
+          if (left) send({ event: 'status', message: `还有 ${left} 个方向和别的方向或以前出过的较像，正文保持原样，可以单独勾选重写` });
+          return;
+        }
+        if (hardCount(fullResponse) === 0) {
+          // 原稿只有软问题、补写反而引入了硬问题：交付原稿
+          usageMetadata = { ...usageMetadata, planning_check: { before: before.length, soft_left: softCount(fullResponse) } };
+          send({ event: 'status', message: '有几个方向和别的方向或以前出过的较像，正文保持原样，可以单独勾选重写' });
+          return;
+        }
+        console.warn('[plan-route]', body.taskType, '定点修正后仍不合格', batchIssue(current) || issuesOf(current).filter(i => !i.soft).map(i => '方向' + (i.index + 1) + i.reason).join('；').slice(0, 200));
+        outcome = { kind: 'error', message: '方向卡没有全部达到四大脚本和人货场要求，已保留草稿，请重试' };
+        return;
+      }
+      // 以下是没有四大脚本策略的旧记录：原来的核对与修正流程不变
+
+      const issue = check(fullResponse);
+      const spreadOnly = !issue && cardIssues(fullResponse).length > 0;
+      if (!issue && !spreadOnly) return;
+      send({ event: 'status', message: spreadOnly ? '有几个方向主角太集中，正在换人重写这几张' : '正在按所选脚本打法核对条数并调整内容' });
       // 只重写不合格的方向卡，合格卡一字不动（最多两轮）。
       const repairCards = async (text: string) => {
         let current = text;

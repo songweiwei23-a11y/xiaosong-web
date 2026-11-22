@@ -275,6 +275,21 @@ export function describeRestrictions(p: CreatorProfile): string {
 }
 
 /**
+ * 创作方向、内容规划（都用 direction 模块）里，行业建议、诊断、策略卡降成参考口吻（2026-11-22 同质化整改）。
+ * 这几段每次生成都一样，又都写着「照它执行」「照它调整配比和系列」，等于每次把模型钉回同一条主线；
+ * 它们的倾向另由服务端换算成抽样权重（lib/planning-matrix），影响「这批覆盖哪些组合」。选题等其他板块不变。
+ */
+export const REFERENCE_TONE_NOTE = '（以上是参考：用来判断这个账号现在缺什么、适合多做什么；不要求每个方向都照它来，本轮方向按用户的目的和下面的组合种子铺开。）';
+const COMMAND_PHRASES: [RegExp, string][] = [
+  [/选题、脚本、方向、起号照它执行。/g, '方向和规划可以参考它。'],
+  [/规划时照它调整配比和系列；/g, '规划时可以参考它；'],
+];
+export function referenceTone(module: ContextModule, block: string): string {
+  if (!block || module !== 'direction') return block;
+  return COMMAND_PHRASES.reduce((out, [re, to]) => out.replace(re, to), block) + '\n' + REFERENCE_TONE_NOTE;
+}
+
+/**
  * 按模块拼出要注入提示词的上下文。
  * 没有档案时返回空串——调用方直接拼接即可，不用各自判空。
  */
@@ -397,7 +412,7 @@ export function buildContextBlock(ctx: CreatorContext, module: ContextModule): s
   }
 
   // 行业建议（药方）：这个号当前阶段的打法，所有板块都照它执行；它只在内容定位的框架内选和排
-  const advice = manifestOf(module)?.advice === false ? '' : adviceContextBlock(ctx.advice, undefined, ctx.adviceStale ?? []);
+  const advice = referenceTone(module, manifestOf(module)?.advice === false ? '' : adviceContextBlock(ctx.advice, undefined, ctx.adviceStale ?? []));
   if (advice) parts.push('', advice);
   if (THREE_HAVE_BOARDS.has(module)) parts.push('', threeHavesBlock());
   // 选题的四个标签：系列、目的、结尾动作、成交步骤（lib/output-tags）
@@ -413,10 +428,10 @@ export function buildContextBlock(ctx: CreatorContext, module: ContextModule): s
   }
 
   // 账号诊断（创作进度「诊断我的账号」）：按清单的 diagnosis 字段给——规划类给要点和布局，写单条的只给三行指令，别的板块不给
-  const diag = diagnosisPromptBlock(ctx.workInsight?.diagnosis, manifestOf(module)?.diagnosis);
+  const diag = referenceTone(module, diagnosisPromptBlock(ctx.workInsight?.diagnosis, manifestOf(module)?.diagnosis));
   if (diag) parts.push('', diag);
   // 月度复盘定的策略卡（lib/monthly-review）：领法和诊断一样——规划类整张卡，写单条的两行；关掉的、太旧的不给
-  const review = reviewPromptBlock(ctx.workInsight as ReviewSlot | null | undefined, manifestOf(module)?.diagnosis, REVIEW_LABEL_OF[module] ?? null);
+  const review = referenceTone(module, reviewPromptBlock(ctx.workInsight as ReviewSlot | null | undefined, manifestOf(module)?.diagnosis, REVIEW_LABEL_OF[module] ?? null));
   if (review) parts.push('', review);
   // 「已经做过」避重清单（2026-11-08 产品方定，lib/done-list）：只给出选题、出方向的板块，只有标题和打法
   if (DONE_LIST_BOARDS.has(module)) {
