@@ -297,7 +297,7 @@ export async function processGeneration(
         try {
           fullResponse = await completeVideoReport(fullResponse, query, async (q, withImages, stage) => {
             send({ event: 'status', message: `正在${stage}` });
-            const r = await traced('video_report', () => askDify(q, userId, '', { signal: AbortSignal.timeout(240_000), ...(withImages ? { imageFileIds: images } : {}) }));
+            const r = await traced('video_report', () => askDify(q, userId, '', { signal: AbortSignal.timeout(900_000), ...(withImages ? { imageFileIds: images } : {}) }));
             if (!r.ok) throw new Error(`拆片未完成：${r.message}`);
             usageMetadata = combinedReviewUsage(usageMetadata, r.completion.usage ?? {}, 'video_report_steps');
             return r.text;

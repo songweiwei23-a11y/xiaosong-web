@@ -235,7 +235,7 @@ export function directionSettings(t: BreakdownTemplate): { purpose?: string; pur
     purpose: t.purpose || undefined,
     purposeText: t.goal || undefined,
     focusContent: focus || undefined,
-    topic: t.direction || t.name || undefined,
+    topic: t.name || t.direction || undefined,
   };
 }
 
@@ -292,4 +292,35 @@ export function applyDirectionRepair(draft: string, repaired: string): string | 
     return draft.slice(0, at) + '\n' + fresh + '\n\n' + draft.slice(at);
   }
   return `### 变现方向（二创结构，5 个）\n\n${fresh}\n\n${draft}`;
+}
+
+/**
+ * 第十三章写进报告正文（2026-11-22 产品方：方向要在报告结尾、复制和下载 Word 时一起带上）。
+ * 五条的数据仍是 JSON（跳转、收藏用它）；正文里显示的是这里排好的文字，不让模型再写一遍。
+ */
+export function directionsChapter(templates: BreakdownTemplate[], numbered = true): string {
+  if (!templates.length) return '';
+  const blocks = templates.map((t) => {
+    const lines = [`#### 方向 ${t.no}｜${t.name || t.goal}`];
+    const field = (label: string, v?: string) => { if (v?.trim()) lines.push(`- **${label}**：${v.trim()}`); };
+    field('拍给谁、要什么效果', t.goal);
+    field('看点', t.direction);
+    field('从原片借什么', t.source_logic);
+    field('为什么适合这个账号', t.profile_fit);
+    field('档案已登记的资源', t.profile_resources);
+    field('要准备的素材', t.material);
+    field('开头第一句', t.first_line);
+    const open = [t.opening.first_2s && `前 2 秒 ${t.opening.first_2s}`, t.opening.first_5s && `前 5 秒 ${t.opening.first_5s}`, t.opening.payoff_at && `兑现 ${t.opening.payoff_at}`].filter(Boolean).join('；');
+    field('开篇', [t.opening.hook, open].filter(Boolean).join('；'));
+    if (t.segments.length) {
+      lines.push('', '**分段**', '');
+      t.segments.forEach((s, i) => lines.push(`${i + 1}. ${[s.time, s.function, s.knowledge].filter(Boolean).join('｜')}${s.do ? `：${s.do}` : ''}${s.lines ? `\n   台词：${s.lines}` : ''}`));
+    }
+    if (t.shots.length) {
+      lines.push('', '**镜头**', '');
+      t.shots.forEach((s, i) => lines.push(`${i + 1}. ${[s.time, s.size, s.camera].filter(Boolean).join(' · ')}｜画面：${s.visual}${s.line ? `｜台词：${s.line}` : ''}${s.role ? `｜作用：${s.role}` : ''}`));
+    }
+    return lines.join('\n');
+  });
+  return [`### ${numbered ? '13 ' : ''}当前档案可以怎么拍`, '下面每一条都能一键带去写脚本、分镜或选题。', ...blocks].join('\n\n');
 }

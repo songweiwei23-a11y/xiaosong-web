@@ -9,6 +9,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { buildBreakdownPrompt, metaLines, shotStats, BREAKDOWN_TASK_TYPE } from '@/lib/viral-breakdown';
+import { shotDetailInstructions } from '@/lib/video-report';
 import { shotsFromCuts, pickFrames } from '@/lib/video-frames';
 import { VIRAL_ELEMENTS, SCRIPT_FAMILIES } from '@/lib/viral-elements';
 import { OPENING_CARDS } from '@/lib/opening-cards';
@@ -37,8 +38,12 @@ const base = {
 describe('提示词', () => {
   const p = buildBreakdownPrompt(base);
 
-  it('十二章原片分析按顺序交付，第十三章由服务端根据原片另行生成', () => {
-    const heads = ['01 一眼看懂这条片', '02 值不值得学', '03 账号、人设与观众关系', '04 选题和观看理由', '05 第一帧、前两秒和前五秒', '06 四大脚本与整片骨架', '07 全片时间线与观众心理变化', '08 情绪、台词和证据', '09 逐镜头画面与剪辑', '10 标题、封面和字幕包装', '11 结尾兑现与商业作用', '12 最值得拿走的创作逻辑'];
+  // 2026-11-22：全文约 5 万字分两轮写，第一轮只写 01～08，09～12 和第十三章由服务端另写
+  it('第一轮按顺序写 01～08 章，09～12 章和第十三章由服务端根据原片另行生成', () => {
+    expect(p).toContain('本轮只写 01～08 章');
+    expect(p).not.toContain('### 09 逐镜头画面与剪辑');
+    expect(p).toContain('09～12 章和第十三章五个新作品会依据完成后的分析另行生成');
+    const heads = ['01 一眼看懂这条片', '02 值不值得学', '03 账号、人设与观众关系', '04 选题和观看理由', '05 第一帧、前两秒和前五秒', '06 四大脚本与整片骨架', '07 全片时间线与观众心理变化', '08 情绪、台词和证据'];
     let last = -1;
     for (const h of heads) {
       const i = p.indexOf(`### ${h}`);
@@ -49,8 +54,9 @@ describe('提示词', () => {
 
   // 2026-11-22：关键镜头写全卡，其余每镜一行的 5 列逐镜一览（仍不是十几列的大表）
   it('逐镜头不再是 13 列大表（产品方：太挤、不美观）：关键镜头卡片 + 5 列逐镜一览', () => {
+    const p = shotDetailInstructions();
     expect(p).toContain('| 镜头 | 时间 | 景别 | 画面 | 作用 |');
-    expect(p).toMatch(/关键镜头卡片 8～12 张/);
+    expect(p).toMatch(/关键镜头卡片 15～20 张/);
     expect(p).toContain('#### 镜头 3｜00:12.3–00:29.3｜17.0 秒｜●●●○○');
     for (const k of ['画面', '镜头语言', '说了什么', '声音', '作用']) expect(p).toContain(`- **${k}**：`);
     expect(p).not.toMatch(/\| 画面内容 \| 景别 \| 运镜 \|/);
@@ -74,6 +80,7 @@ describe('提示词', () => {
   });
 
   it('一个镜头一段，不许随手合并（实测合并后漏了一段唱歌的空镜）', () => {
+    const p = shotDetailInstructions();
     expect(p).toContain('一个镜头一张卡，不要把几个镜头合成一张');
     expect(p).toContain('一个不漏、不合并');
   });
@@ -101,7 +108,7 @@ describe('提示词', () => {
     const shots = shotsFromCuts(Array.from({ length: 599 }, (_, i) => i + 1), 600);
     const prompt = buildBreakdownPrompt({ ...base, duration: 600, shots, frames: pickFrames(shots, 600),
       transcript: [{ start: 590, end: 600, text: '这是最后一句' }] });
-    expect(prompt).toContain('代表镜头抽样');
+    expect(prompt).toContain('09～12 章由系统带着画面另写');
     expect(prompt).toContain('镜头600：09:59.0-10:00.0');
     expect(prompt).toContain('[09:50.0-10:00.0] 这是最后一句');
     expect(prompt).not.toContain('这次只拆前');

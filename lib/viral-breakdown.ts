@@ -14,7 +14,7 @@ import { OPENING_CARDS } from './opening-cards';
 import { GROWTH_TACTICS } from './growth-tactics';
 import { CONTENT_ROLE_LIST } from './content-roles';
 import { fmtTime, type Shot, type KeyFrame } from './video-frames';
-import { outcomeEvidenceRule, reportEnd, reportOutline, reportWritingRules, rhythmLines, RHYTHM_HEADING, shotDetailInstructions, shotWritingMode } from './video-report';
+import { outcomeEvidenceRule, reportEnd, reportOutline, PART1_LAST, reportWritingRules, rhythmLines, RHYTHM_HEADING } from './video-report';
 import { allStructureNames } from './creation-tree';
 
 export const BREAKDOWN_TASK_TYPE = '拆解爆款';
@@ -139,7 +139,6 @@ export function buildBreakdownPrompt(p: BreakdownPromptInput): string {
   const pictured = new Set(p.frames.map((f) => f.shot));
   const longVideo = p.duration > 180;
   const visibleShots = p.shots.filter((s) => pictured.has(s.no));
-  const mode = shotWritingMode(visibleShots.length);
   const shotRows = visibleShots.map((s) => `镜头${s.no}：${fmtTime(s.start)}-${fmtTime(s.end)}（${(s.end - s.start).toFixed(1)} 秒）`).join('\n');
   const transcript = p.transcript.filter((t) => t.text.trim()).length
     ? p.transcript.filter((t) => t.text.trim()).map((t) => `[${fmtTime(t.start)}-${fmtTime(t.end)}] ${t.text.trim()}`).join('\n')
@@ -180,14 +179,12 @@ ${taxonomy()}
 - 看不清的细节写「看不清」，不要猜内容
 
 ## 原片分析任务
-按以下十二章分析原片。每章使用给定的三级标题，保留两位数章号。给关键判断标出时间、可辨认的动作或原话。没有留存、成交或投流数据时，观众心理只作有证据的解释。用大白话，还原编导做了什么选择、这个选择怎样起作用。档案只用于判断哪些做法值得学。
+原片分析共十二章，分两轮写：**本轮只写 01～0${PART1_LAST} 章**，09～12 章由系统带着画面另写。每章使用给定的三级标题，保留两位数章号。给关键判断标出时间、可辨认的动作或原话。没有留存、成交或投流数据时，观众心理只作有证据的解释。用大白话，还原编导做了什么选择、这个选择怎样起作用。档案只用于判断哪些做法值得学。
 ${reportWritingRules}
-${reportOutline()}
+${reportOutline(1, PART1_LAST)}
 第六章使用注册表里的结构名：${allStructureNames().join('、')}。归不进去可以写「未归入注册表」。
-第九章注明：共检出 ${st.count} 镜，有图 ${visibleShots.length} 镜。${visibleShots.length < st.count ? '本片为代表镜头抽样，没截图的镜号不编画面。' : ''}
-${mode === 'batch' ? '本次第九章只写覆盖范围、节奏发现和关键镜头卡片，逐镜一览另行分批写。' : shotDetailInstructions(mode)}
 ${outcomeEvidenceRule}
-本轮止于第十二章。写完第十二章，最后一行原样写 ${reportEnd} 供系统核对结尾。第十三章五个新作品会依据完成后的分析另行生成。
+本轮止于第 0${PART1_LAST} 章。写完第 0${PART1_LAST} 章，最后一行原样写 ${reportEnd} 供系统核对结尾。09～12 章和第十三章五个新作品会依据完成后的分析另行生成。
 ${p.meta.focus?.trim() ? '用户想重点看的（' + p.meta.focus.trim() + '）请具体回应。' : ''}
 ${p.profileSummary?.trim() ? '## 当前账号档案\n' + [p.profileSummary.trim(), p.contextBlock?.trim()].filter(Boolean).join('\n\n') : ''}`;
 }

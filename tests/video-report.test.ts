@@ -62,14 +62,15 @@ describe('视频报告的分段交付', () => {
   });
   it('提示词：写作通则（字数、原话只在 07 引一次、推测要写依据），新增小节都在原有章里', () => {
     const outline = reportOutline();
-    expect(reportWritingRules).toContain('约 1.3～1.6 万字');
+    expect(reportWritingRules).toContain('全文约 5 万字');
     expect(reportWritingRules).toContain('同一句原话只在第 07 章引一次');
     for (const k of ['照学的风险', '开场句式', '编导决策', '钩子链', '可复用句式', '植入怎么接进去', '拍摄执行还原', '一人手机降配']) expect(outline).toContain(k);
     expect(outline.match(/^### \d\d /gm)).toHaveLength(12);
   });
   it('未写齐的章节补回原位，已写镜头保留；卡片无法修复时不返回成功', async () => {
     const incomplete = report.slice(0, report.indexOf('### 12')).replace('### 10', shot(9) + '\n\n### 10');
-    const ask = vi.fn(async (_q: string, images: boolean) => images ? report.slice(report.indexOf('### 12')) : '[]');
+    // 没写到结尾标记：最后写的第 11 章可能截断，连同缺的第 12 章一起重写
+    const ask = vi.fn(async (_q: string, images: boolean) => images ? report.slice(report.indexOf('### 11')) : '[]');
     await expect(completeVideoReport(incomplete, query([9]), ask, () => {})).rejects.toThrow('五个拍摄方向');
     expect(ask).toHaveBeenCalledTimes(3);
   });

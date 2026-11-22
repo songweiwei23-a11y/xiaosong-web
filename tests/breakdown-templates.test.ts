@@ -186,7 +186,8 @@ describe('二创结构纯文本：完整交给其他板块', () => {
       purpose: '变现型',
       purposeText: '吸引更多客户',
       focusContent: '吸引更多客户：第1个方向',
-      topic: '第1个方向',
+      // 2026-11-22：主题用作品名，跳到脚本页一键生成
+      topic: '名称1',
     });
     expect(directionSettings({ ...first, goal: '', direction: '', purpose: '' })).toEqual({
       purpose: undefined,

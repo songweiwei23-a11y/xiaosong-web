@@ -222,7 +222,7 @@ describe('4. 脚本、标题、分镜、审稿、二创、拆解：都带上出�
   });
 
   it('拆解和文字拆解：要写出原片的出发点（人货场哪一个、三有哪一条、元素设计在哪）', () => {
-    expect(src('lib/viral-breakdown.ts')).toContain('reportOutline()');
+    expect(src('lib/viral-breakdown.ts')).toMatch(/reportOutline\(/);
     expect(src('lib/video-report.ts')).toMatch(/拆人货场、三有.*八大爆款元素的位置和证据/);
     expect(src('lib/text-breakdown.ts')).toContain('出发点（2026-10-29）');
   });

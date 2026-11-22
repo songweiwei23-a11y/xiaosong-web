@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { takeHandoff, type HandoffPayload } from "@/lib/handoff";
 import { openCreationSafely } from "@/lib/creation-session";
 import { buildCreationHandoff, CREATION_SOURCES, type CreationTarget } from "@/lib/creation-flow";
-import { splitBreakdownResult, renderCanonical, renderAllCanonical, directionSettings, type BreakdownTemplate } from "@/lib/breakdown-templates";
+import { splitBreakdownResult, renderCanonical, renderAllCanonical, directionSettings, directionsChapter, type BreakdownTemplate } from "@/lib/breakdown-templates";
 import { getActiveProfileId } from "@/lib/active-profile";
 import { draftFromBody, saveToLibrary } from "@/lib/library";
 import { useAutoCreationSetup } from '@/hooks/useAutoCreationSetup';
@@ -372,6 +372,10 @@ export default function BreakdownPage() {
   // 正文和它的几项去处：报告正文、整份二创结构、拆解时的素材（「继续创作」和结果面板共用）
   const savedInput = history.find((item) => item.result === result)?.input_data;
   const resultParts = splitBreakdownResult(result, savedInput ? String(savedInput.profileResources || '') : reportResources);
+  // 第十三章（5 个方向）接在报告正文结尾：复制、下载 Word、继续创作都带上（2026-11-22 产品方）
+  const reportBody = resultParts.templates.length
+    ? resultParts.report + "\n\n" + directionsChapter(resultParts.templates, /^### 01 /m.test(resultParts.report))
+    : resultParts.report;
   const flowCtx = {
     settings: settingsForResult(result, history, currentSettings),
     originContent: originForResult(result, history, incomingSetup?.originContent || pastedScript),
@@ -514,7 +518,7 @@ export default function BreakdownPage() {
       )}
 
       <ResultPanel
-        result={resultParts.report}
+        result={reportBody}
         isGenerating={running && stage === "ai"}
         finishing={finishing}
         title="拆解报告"
@@ -576,7 +580,7 @@ export default function BreakdownPage() {
           const canonical = renderCanonical(t);
           const settings = mergeCreationSettings(currentSettings, directionSettings(t));
           openCreationSafely({
-            ...buildCreationHandoff("breakdown", target, canonical, { settings, originContent: canonical, topic: t.direction || t.name }),
+            ...buildCreationHandoff("breakdown", target, canonical, { settings, originContent: canonical, topic: t.name || t.direction }),
             from: BREAKDOWN_TASK_TYPE,
             // 二创页面读的是 remixSource：这个方向的结构整份带过去，那边默认 1:1 复刻
             ...(target === "remix" ? { remixSource: { title: t.goal || t.name, text: canonical } } : {}),
@@ -588,119 +592,68 @@ export default function BreakdownPage() {
           try {
             const r = await saveToLibrary([{
               ...draftFromBody(renderCanonical(t), "breakdown", CREATION_SOURCES.breakdown, title),
-              creationContext: { from: CREATION_SOURCES.breakdown, title, topic: t.direction || title, originContent: renderCanonical(t), settings: mergeCreationSettings(currentSettings, directionSettings(t)) },
+              creationContext: { from: CREATION_SOURCES.breakdown, title, topic: t.name || t.direction || title, originContent: renderCanonical(t), settings: mergeCreationSettings(currentSettings, directionSettings(t)) },
             }], getActiveProfileId());
             notify(r.saved ? `已收藏「${title}」到素材库` : `「${title}」之前就收藏过了`);
           } catch (e) {
             notify(isNetworkError(e) ? NETWORK_ERROR_HINT : (e as Error).message, "error");
           }
         };
+        const chapterNo = /^### 01 /m.test(split.report);
         return (
-          <section className="mt-4 space-y-4">
+          <section className="glass-panel mt-4 space-y-3 rounded-2xl p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="text-[15px] font-semibold text-foreground">{/^### 01 /m.test(split.report) ? '13 当前档案可以怎么拍' : '可以怎么拍'}</h3>
-              <p className="text-[11.5px] text-muted-foreground">选中一个方向，把原片依据、素材和拍法一起带去创作。</p>
+              <h3 className="text-[15px] font-semibold text-foreground">{chapterNo ? '第 13 章的 5 个方向：一键接着创作' : '可以怎么拍：一键接着创作'}</h3>
+              <p className="text-[11.5px] text-muted-foreground">每条的完整内容在上面报告结尾；点按钮会把作品名、分段、台词、镜头和素材整份带过去，到那边直接点生成。</p>
             </div>
             {split.incomplete && (
               <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-[12.5px] text-foreground">
                 这次只读出了 {split.templates.length} 个方向（结构块没写完整或格式有误）。已读出的方向可以先用；想要完整的 5 个，重新拆解一次。
               </p>
             )}
-            {split.templates.map((t) => {
-              const canonical = renderCanonical(t);
-              return (
-                <article key={t.no} className="glass-panel rounded-2xl p-4">
-                  <header className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">{t.no === 1 && /^### 01 /m.test(split.report) ? '方向 1 · 优先拍' : '方向' + t.no}</span>
-                    <h4 className="text-[15px] font-semibold text-foreground">{t.goal || t.name}</h4>
-                    {t.purpose && <span className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground">{t.purpose}</span>}
-                    {t.goal && t.name && <span className="text-[12px] text-muted-foreground">{t.name}</span>}
-                  </header>
-                  {t.direction && <p className="mt-2 text-[12.5px] leading-relaxed text-foreground/80">{t.direction}</p>}
-                  {t.source_logic && <p className="mt-1.5 text-[12.5px]"><strong>从原片借什么：</strong>{t.source_logic}</p>}
-                  {t.profile_resources && <p className="mt-1.5 text-[12.5px]"><strong>档案已登记的资源：</strong>{t.profile_resources}</p>}
-                  {t.material && <p className="mt-1.5 text-[12.5px]"><strong>要准备的素材：</strong>{t.material}</p>}
-                  {t.profile_fit && <p className="mt-1.5 text-[12.5px] leading-relaxed text-foreground/80"><span className="text-muted-foreground">为什么适合这个账号：</span>{t.profile_fit}</p>}
-
-                  {t.segments.length > 0 && (
-                    <ol className="mt-3 space-y-2">
-                      {t.segments.map((s, i) => (
-                        <li key={i} className="rounded-lg border border-border/70 p-2.5">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px]">
-                            <span className="font-mono text-muted-foreground">{i + 1}</span>
-                            <span className="font-medium text-foreground">{s.time}</span>
-                            <span className="rounded bg-muted px-1.5 py-0.5 text-[11px]">{s.function}</span>
-                            {s.knowledge && <span className="text-[11px] text-primary">{s.knowledge}</span>}
-                          </div>
-                          {s.do && <p className="mt-1.5 text-[12.5px] leading-relaxed text-foreground/85">{s.do}</p>}
-                          {s.lines && <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">台词：{s.lines}</p>}
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-
-                  <div className="mt-3 grid gap-2 text-[12px] sm:grid-cols-2">
-                    {t.opening.hook && <p><span className="text-muted-foreground">开篇钩子：</span>{t.opening.hook}</p>}
-                    {t.opening.payoff_at && <p><span className="text-muted-foreground">兑现在：</span>{t.opening.payoff_at}</p>}
-                    {t.opening.first_2s && <p><span className="text-muted-foreground">前 2 秒：</span>{t.opening.first_2s}</p>}
-                    {t.opening.first_5s && <p><span className="text-muted-foreground">前 5 秒：</span>{t.opening.first_5s}</p>}
-                    {t.emotion.curve && <p><span className="text-muted-foreground">情绪曲线：</span>{t.emotion.curve}{t.emotion.peaks ? `（${t.emotion.peaks}）` : ""}</p>}
-                    {t.first_line && <p className="sm:col-span-2"><span className="text-muted-foreground">开头第一句：</span>{t.first_line}</p>}
-                  </div>
-
-                  {t.shots.length > 0 && (
-                    <div className="mt-3">
-                      <p className="text-[12px] font-medium text-foreground">新片拍摄建议（{t.shots.length} 个镜头）</p>
-                      <ol className="mt-1.5 space-y-1.5">
-                        {t.shots.map((s, i) => (
-                          <li key={i} className="rounded-lg bg-muted/40 px-2.5 py-2 text-[12px] leading-relaxed">
-                            <span className="font-mono text-muted-foreground">{i + 1}</span>{" "}
-                            <span className="font-medium">{s.time}</span> · {s.size} · {s.camera}
-                            <div className="text-foreground/85">画面：{s.visual}</div>
-                            {s.line && <div className="text-muted-foreground">台词：{s.line}</div>}
-                            <div className="text-muted-foreground">作用：{s.role}{s.knowledge ? ` · ${s.knowledge}` : ""}</div>
-                          </li>
-                        ))}
-                      </ol>
-                    </div>
-                  )}
-
-                  <div className="mt-4 flex flex-wrap gap-2 border-t border-border/60 pt-3">
+            {split.templates.map((t) => (
+              <article key={t.no} className="rounded-xl border border-border/70 p-3">
+                <header className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">{t.no === 1 && chapterNo ? '方向 1 · 优先拍' : '方向 ' + t.no}</span>
+                  <h4 className="text-[14px] font-semibold text-foreground">{t.name || t.goal}</h4>
+                  {t.purpose && <span className="rounded-md border border-border px-2 py-0.5 text-[11px] text-muted-foreground">{t.purpose}</span>}
+                </header>
+                {t.first_line && <p className="mt-1.5 text-[12.5px] text-foreground/80"><span className="text-muted-foreground">开头第一句：</span>{t.first_line}</p>}
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {([
+                    { target: "script", label: "一键写成脚本", primary: true },
+                    { target: "storyboard", label: "拍成分镜" },
+                    { target: "topic", label: "再出几个选题" },
+                    { target: "remix", label: "裂变更多版本" },
+                    { target: "direction", label: "去创作方向" },
+                    { target: "review", label: "去审稿优化" },
+                  ] as Array<{ target: CreationTarget; label: string; primary?: boolean }>).map(({ target, label, primary }) => (
                     <button
+                      key={target}
                       type="button"
-                      className="rounded-lg border border-border px-3 py-1.5 text-[12px] font-medium text-foreground hover:bg-muted"
-                      onClick={() => { navigator.clipboard.writeText(canonical); notify("已复制二创结构"); }}
+                      className={primary ? "rounded-lg bg-primary px-3 py-1.5 text-[12px] font-medium text-primary-foreground hover:bg-primary/90" : "rounded-lg bg-primary/10 px-3 py-1.5 text-[12px] font-medium text-primary hover:bg-primary/15"}
+                      onClick={() => carry(t, target)}
                     >
-                      复制二创结构
+                      {label}
                     </button>
-                    <button
-                      type="button"
-                      className="rounded-lg border border-border px-3 py-1.5 text-[12px] font-medium text-foreground hover:bg-muted"
-                      onClick={() => favoriteDirection(t)}
-                    >
-                      收藏这个方向
-                    </button>
-                    {([
-                      { target: "remix", label: "去跨行业二创（裂变）" },
-                      { target: "topic", label: "去选题" },
-                      { target: "script", label: "去脚本" },
-                      { target: "direction", label: "去创作方向" },
-                      { target: "review", label: "去审稿优化" },
-                      { target: "storyboard", label: "去分镜" },
-                    ] as Array<{ target: CreationTarget; label: string }>).map(({ target, label }) => (
-                      <button
-                        key={target}
-                        type="button"
-                        className="rounded-lg bg-primary/10 px-3 py-1.5 text-[12px] font-medium text-primary hover:bg-primary/15"
-                        onClick={() => carry(t, target)}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </article>
-              );
-            })}
+                  ))}
+                  <button
+                    type="button"
+                    className="rounded-lg border border-border px-3 py-1.5 text-[12px] font-medium text-foreground hover:bg-muted"
+                    onClick={() => { navigator.clipboard.writeText(directionsChapter([t], false).replace(/^### [^\n]*\n\n[^\n]*\n\n/, '')); notify("已复制这条方向"); }}
+                  >
+                    复制这条
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-lg border border-border px-3 py-1.5 text-[12px] font-medium text-foreground hover:bg-muted"
+                    onClick={() => favoriteDirection(t)}
+                  >
+                    收藏这个方向
+                  </button>
+                </div>
+              </article>
+            ))}
           </section>
         );
       })()}
@@ -725,7 +678,7 @@ export default function BreakdownPage() {
 
       {!running && result && (
         <div id="creation-links" className="scroll-mt-4">
-          <CreationLinks body={resultParts.report} context={flowCtx} />
+          <CreationLinks body={reportBody} context={flowCtx} />
         </div>
       )}
 
