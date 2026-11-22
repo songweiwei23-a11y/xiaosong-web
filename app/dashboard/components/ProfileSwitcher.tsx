@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChevronDown, User, RefreshCw, Plus, Settings } from 'lucide-react'
+import { ChevronDown, User, Plus, Settings } from 'lucide-react'
 import { getActiveProfileId, onActiveProfileChange, setActiveProfileId } from '@/lib/active-profile'
 import { profileCompletion } from '@/lib/profile-options'
 
@@ -79,35 +79,26 @@ export default function ProfileSwitcher() {
   // 全站同一份算法：按档案表单上对生成有用的 26 项
   const calculateCompleteness = (profile: Profile) => profileCompletion(profile).percent
 
+
+  /*
+   * 2026-11-23 界面还原阶段 2：从侧边栏底部挪到品牌下面，改成一张小卡（头像块 + 档案名 + 完整度），
+   * 点开往下展开档案列表。产品方 11-23 拍板：档案卡在顶部、底部换成会员卡。
+   * 「还差几项」的提示挪进展开的面板里，卡片本身只留一行。
+   */
   if (loading) {
-    return (
-      <div className="px-3 py-3">
-        <div className="animate-pulse bg-muted rounded-lg p-3">
-          <div className="flex items-center gap-2">
-            <RefreshCw className="w-4 h-4 text-muted-foreground animate-spin" />
-            <div className="text-xs text-muted-foreground">加载档案中...</div>
-          </div>
-        </div>
-      </div>
-    )
+    return <div className="mx-0.5 h-[54px] animate-pulse rounded-[14px] bg-muted" aria-label="加载档案中" />
   }
 
   if (!activeProfile || profiles.length === 0) {
     return (
-      <div className="px-3 py-3">
-        <div className="bg-primary/10 rounded-lg p-3 border border-purple-100 dark:border-purple-900/50">
-          <div className="text-xs text-muted-foreground mb-2">
-            📋 还没有档案
-          </div>
-          <button
-            onClick={() => router.push('/dashboard/profiles/new')}
-            className="w-full px-3 py-2 text-sm brand-gradient text-white rounded-lg hover:from-purple-700 hover:to-blue-700 transition-all flex items-center justify-center gap-2 font-medium shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            创建第一个档案
-          </button>
-        </div>
-      </div>
+      <button
+        type="button"
+        onClick={() => router.push('/dashboard/profiles/new')}
+        className="btn-brand flex w-full items-center justify-center gap-2 rounded-[14px] py-2.5 text-[13px] font-semibold"
+      >
+        <Plus className="h-4 w-4" />
+        创建第一个档案
+      </button>
     )
   }
 
@@ -115,181 +106,94 @@ export default function ProfileSwitcher() {
   const completeness = completion.percent
 
   return (
-    <div className="px-3 py-3">
-      <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-2 px-1">
-        当前工作档案
-      </div>
-
-      {/* 当前激活的档案卡片 */}
-      <div className="bg-primary/10 rounded-lg p-3 border border-purple-100 dark:border-purple-900/50 shadow-sm">
-        <div className="flex items-start gap-2 mb-2">
-          <div className="flex-shrink-0 w-8 h-8 brand-gradient rounded-lg flex items-center justify-center shadow-sm">
-            <User className="w-4 h-4 text-white" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="font-semibold text-sm text-foreground truncate">
-              {activeProfile.profile_name}
-            </div>
-            <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
-              {activeProfile.account_platform?.[0] && (
-                <span className="bg-white/60 dark:bg-white/10 px-1.5 py-0.5 rounded text-[10px]">
-                  {activeProfile.account_platform[0]}
-                </span>
-              )}
-              {activeProfile.fans_level && (
-                <span className="text-[10px]">• {activeProfile.fans_level}</span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* 完整度进度条 */}
-        <div className="mb-2">
-          <div className="flex items-center justify-between text-xs mb-1">
-            <span className="text-muted-foreground text-[10px]">档案完整度</span>
-            <span className={`font-bold text-xs ${
-              completeness >= 80 ? 'text-green-500' :
-              completeness >= 50 ? 'text-yellow-500' :
-              'text-destructive'
-            }`}>
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        aria-expanded={isOpen}
+        aria-haspopup="listbox"
+        className="flex w-full items-center gap-2.5 rounded-[14px] border border-border bg-foreground/[0.03] p-2.5 text-left transition-colors hover:border-primary/40"
+      >
+        <span className="brand-gradient flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] text-[13px] font-semibold text-white">
+          {activeProfile.profile_name?.trim()?.[0] || <User className="h-4 w-4" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-semibold leading-tight text-foreground">{activeProfile.profile_name}</span>
+          <span className="block truncate text-[11px] text-muted-foreground">
+            当前档案 · 完整度{' '}
+            <span className={completeness >= 80 ? 'text-emerald-600 dark:text-emerald-400' : completeness >= 50 ? 'text-amber-600 dark:text-amber-400' : 'text-destructive'}>
               {completeness}%
             </span>
-          </div>
-          <div className="h-1.5 bg-white/50 dark:bg-white/10 rounded-full overflow-hidden">
-            <div
-              className={`h-full transition-all duration-700 ${
-                completeness >= 80 ? 'bg-emerald-500' :
-                completeness >= 50 ? 'bg-amber-500' :
-                'bg-gradient-to-r from-red-500 to-pink-500'
-              }`}
-              style={{ width: `${completeness}%` }}
-            />
-          </div>
-          {/* 只说百分比没用，要说差什么；点一下直接去补 */}
-          {completion.missing.length > 0 && (
-            <button
-              type="button"
-              onClick={() => router.push(`/dashboard/profiles/${activeProfile.id}/edit`)}
-              title={`还没填：${completion.missing.join('、')}`}
-              className="mt-1.5 block w-full truncate text-left text-[10px] text-muted-foreground hover:text-primary"
-            >
-              还差 {completion.missing.length} 项：{completion.missing.slice(0, 3).join('、')}
-              {completion.missing.length > 3 ? ' 等' : ''} · 去补
-            </button>
-          )}
-        </div>
-
-        {/* 赛道标签 */}
-        {activeProfile.account_track && activeProfile.account_track.length > 0 && (
-          <div className="text-[10px] text-muted-foreground bg-white/40 dark:bg-white/5 px-2 py-1 rounded">
-            🎬 {activeProfile.account_track.slice(0, 2).join('、')}
-            {activeProfile.account_track.length > 2 && '...'}
-          </div>
-        )}
-      </div>
-
-      {/* 切换按钮 */}
-      <div className="relative mt-2">
-        <button
-          onClick={() => setIsOpen(!isOpen)}
-          className="w-full px-3 py-2 bg-card border border-border rounded-lg hover:bg-muted hover:border-border transition-all flex items-center justify-between text-sm group"
-        >
-          <span className="text-foreground font-medium flex items-center gap-1.5">
-            <RefreshCw className="w-3.5 h-3.5 text-muted-foreground group-hover:rotate-180 transition-transform duration-500" />
-            切换档案
           </span>
-          <div className="flex items-center gap-1 text-xs text-muted-foreground">
-            <span className="bg-accent/10 dark:bg-purple-950/50 text-accent px-1.5 py-0.5 rounded font-medium">
-              {profiles.length}
-            </span>
-            <ChevronDown
-              className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
-            />
-          </div>
-        </button>
+        </span>
+        <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
+      </button>
 
-        {/* 下拉菜单 */}
-        {isOpen && (
-          <>
-            {/* 遮罩层 */}
-            <div
-              className="fixed inset-0 z-40"
-              onClick={() => setIsOpen(false)}
-            />
-            
-            <div className="absolute bottom-full left-0 right-0 mb-2 bg-card border border-border rounded-lg shadow-xl max-h-80 overflow-y-auto z-50">
-              {/* 档案列表 */}
-              <div className="p-2 max-h-60 overflow-y-auto">
-                <div className="text-xs font-semibold text-muted-foreground px-2 py-1 mb-1">
-                  选择工作档案
-                </div>
-                {profiles.map((profile) => {
-                  const isActive = profile.id === activeProfile.id
-                  const completion = calculateCompleteness(profile)
-                  
-                  return (
-                    <button
-                      key={profile.id}
-                      onClick={() => switchProfile(profile)}
-                      className={`w-full text-left px-3 py-2.5 rounded-lg text-sm transition-all mb-1 ${
-                        isActive
-                          ? 'bg-primary/10 border border-accent/20 dark:border-purple-900/50 shadow-sm'
-                          : 'hover:bg-muted border border-transparent'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2">
-                        {isActive && <span className="text-base">🎯</span>}
-                        <div className="flex-1 min-w-0">
-                          <div className={`font-medium truncate ${
-                            isActive ? 'text-accent dark:text-accent' : 'text-foreground'
-                          }`}>
-                            {profile.profile_name}
-                          </div>
-                          <div className="text-xs text-muted-foreground flex items-center gap-2 mt-0.5">
-                            <span>{profile.account_platform?.[0] || '未设置'}</span>
-                            <span>•</span>
-                            <span className={`font-medium ${
-                              completion >= 80 ? 'text-green-500' :
-                              completion >= 50 ? 'text-yellow-500' :
-                              'text-destructive'
-                            }`}>
-                              {completion}%
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
-              
-              {/* 底部操作按钮 */}
-              <div className="border-t border-border p-2 bg-muted/50">
-                <button
-                  onClick={() => {
-                    setIsOpen(false)
-                    router.push('/dashboard/profiles')
-                  }}
-                  className="w-full px-3 py-2 text-sm text-foreground hover:bg-card rounded-lg text-left flex items-center gap-2 transition-colors mb-1"
-                >
-                  <Settings className="w-4 h-4" />
-                  管理所有档案
-                </button>
-                <button
-                  onClick={() => {
-                    setIsOpen(false)
-                    router.push('/dashboard/profiles/new')
-                  }}
-                  className="w-full px-3 py-2 text-sm brand-gradient text-white hover:from-purple-700 hover:to-blue-700 rounded-lg text-left font-medium flex items-center gap-2 transition-all shadow-sm"
-                >
-                  <Plus className="w-4 h-4" />
-                  创建新档案
-                </button>
-              </div>
+      {isOpen && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
+          <div className="absolute left-0 right-0 top-full z-50 mt-2 max-h-96 overflow-y-auto rounded-2xl border border-border bg-card shadow-xl">
+            {/* 只说百分比没用，要说差什么；点一下直接去补 */}
+            {completion.missing.length > 0 && (
+              <button
+                type="button"
+                onClick={() => { setIsOpen(false); router.push(`/dashboard/profiles/${activeProfile.id}/edit`) }}
+                title={`还没填：${completion.missing.join('、')}`}
+                className="block w-full truncate border-b border-border px-3.5 py-2.5 text-left text-[11.5px] text-muted-foreground hover:text-primary"
+              >
+                还差 {completion.missing.length} 项：{completion.missing.slice(0, 3).join('、')}
+                {completion.missing.length > 3 ? ' 等' : ''} · 去补
+              </button>
+            )}
+            <div className="p-2">
+              <div className="px-2 py-1 text-[11.5px] font-semibold text-muted-foreground">选择工作档案</div>
+              {profiles.map((profile) => {
+                const isActive = profile.id === activeProfile.id
+                const pct = calculateCompleteness(profile)
+                return (
+                  <button
+                    key={profile.id}
+                    type="button"
+                    onClick={() => switchProfile(profile)}
+                    className={`mb-1 flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors ${
+                      isActive ? 'bg-primary/12' : 'hover:bg-foreground/[0.05]'
+                    }`}
+                  >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-[12px] font-semibold text-primary">
+                      {profile.profile_name?.trim()?.[0] || '档'}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={`block truncate text-[13px] font-medium ${isActive ? 'text-primary' : 'text-foreground'}`}>{profile.profile_name}</span>
+                      <span className="block text-[11px] text-muted-foreground">
+                        {profile.account_platform?.[0] || '未设平台'} · 完整度 {pct}%
+                      </span>
+                    </span>
+                    {isActive && <span className="text-[11px] font-semibold text-primary">当前</span>}
+                  </button>
+                )
+              })}
             </div>
-          </>
-        )}
-      </div>
+            <div className="flex gap-2 border-t border-border p-2">
+              <button
+                type="button"
+                onClick={() => { setIsOpen(false); router.push('/dashboard/profiles') }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border py-2 text-[12.5px] text-foreground hover:border-primary/40"
+              >
+                <Settings className="h-3.5 w-3.5" />
+                管理档案
+              </button>
+              <button
+                type="button"
+                onClick={() => { setIsOpen(false); router.push('/dashboard/profiles/new') }}
+                className="btn-brand flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[12.5px] font-semibold"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                新建档案
+              </button>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   )
 }

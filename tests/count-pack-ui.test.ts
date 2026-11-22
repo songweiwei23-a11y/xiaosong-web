@@ -133,8 +133,14 @@ describe('次数包接入了各个入口', () => {
     expect(src).toContain('packCredits: d.packCredits');
   });
 
-  it('侧边栏不放额度和次数包（2026-10-20 产品方决定：侧边栏占地方；额度看首页，次数包在会员中心）', () => {
+  /*
+   * 2026-10-20 产品方定过「侧边栏不放额度和次数包」；2026-11-23 界面还原（方案一）拍板第 2 条改成：
+   * 侧边栏底部放一张会员卡（会员名、还剩几天、本月用了几次、用得最紧的一条进度）。
+   * 次数包仍然只在会员中心，侧边栏不放。
+   */
+  it('侧边栏不放次数包；底部是会员卡，不是额度面板', () => {
     const src = read('components/dashboard/Sidebar.tsx');
+    expect(src).toContain('function MemberCard()');
     expect(src).not.toContain('SidebarQuotaCard');
     expect(src).not.toContain('CountPack');
     expect(src).toContain('<ProfileSwitcher />');

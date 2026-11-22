@@ -106,9 +106,14 @@ describe('弹出层：手机上从底部升起、自己能滚', () => {
 });
 
 describe('顶栏与整体高度', () => {
-  it('顶栏：手机上只留图标（邮箱在手机上藏起来；退出登录收进头像菜单，2026-10-28）', () => {
+  /*
+   * 2026-10-28：手机上只留图标，邮箱藏起来，退出登录收进头像菜单。
+   * 2026-11-23 界面还原（方案一）：电脑上也只留圆形头像，邮箱挪进菜单顶上，顶栏不会被长邮箱挤变形。
+   */
+  it('顶栏：只留圆形头像，邮箱和退出登录都在头像菜单里', () => {
     const src = readCode('components/auth/UserProfile.tsx');
-    expect(src).toMatch(/hidden max-w-\[14rem\] truncate text-foreground sm:inline">\{user\.email\}/);
+    expect(src).toMatch(/rounded-full[^"]*bg-gradient-to-br[^"]*">\s*\{user\.email\?\.trim\(\)\?\.\[0\]/);
+    expect(src).toMatch(/role="menu"[\s\S]{0,400}\{user\.email\}/);
     expect(src).toContain('aria-haspopup="menu"');
     expect(src).toContain('退出登录');
   });

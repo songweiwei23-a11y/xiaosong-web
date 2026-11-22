@@ -30,12 +30,12 @@ export function GuideChip({ className = "" }: { className?: string }) {
         aria-expanded={open}
         aria-label={`新手引导：${stageLabel}`}
         onClick={() => setOpenPath(open ? null : pathname)}
-        className="glass-panel glass-interactive flex w-full min-w-0 items-center gap-2 rounded-full px-3 py-1.5 text-left text-[12px]"
+        className="flex h-[34px] w-full min-w-0 items-center gap-2 rounded-full border border-border bg-card/80 px-3 text-left text-[12.5px] text-muted-foreground transition-colors hover:border-primary/40"
       >
-        <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10.5px] font-medium text-primary">
-          {stageLabel}
-        </span>
-        <span className="min-w-0 truncate text-foreground">{hint}</span>
+        {/* 2026-11-23 方案一稿：绿点 +「阶段 · 下一步：xx」，下一步加粗 */}
+        <span aria-hidden className="h-[7px] w-[7px] shrink-0 rounded-full bg-emerald-500" />
+        <span className="shrink-0">{stageLabel} · 下一步：</span>
+        <b className="min-w-0 truncate font-semibold text-foreground">{hint}</b>
         {alert && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-label="有额度提醒" />}
         <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
       </button>

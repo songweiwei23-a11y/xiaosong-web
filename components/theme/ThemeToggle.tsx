@@ -54,8 +54,8 @@ export function ThemeToggle() {
         aria-label="外观设置"
         aria-expanded={open}
         title="外观设置"
-        className={`flex h-9 items-center gap-2 rounded-full border border-border px-3 transition-colors ${
-          open ? "bg-foreground/[0.08]" : "hover:bg-foreground/[0.06]"
+        className={`relative flex h-[38px] w-[38px] items-center justify-center rounded-xl border border-border bg-card/80 text-muted-foreground transition-colors ${
+          open ? "border-primary/40 text-foreground" : "hover:border-primary/40 hover:text-foreground"
         }`}
       >
         {isDark ? (
@@ -65,7 +65,7 @@ export function ThemeToggle() {
         )}
         {/* 当前配色的色点，不用展开就能看出正在用哪套 */}
         <span
-          className="h-3.5 w-3.5 rounded-full border border-white/25"
+          className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full border border-card"
           style={{ background: current.swatch[2] }}
         />
       </button>

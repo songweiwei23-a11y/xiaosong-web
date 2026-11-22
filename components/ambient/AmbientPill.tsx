@@ -47,7 +47,7 @@ export function AmbientPill() {
     "flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground";
   return (
     <div ref={rootRef} className="relative">
-      <div className="glass-panel flex h-9 items-center gap-0.5 rounded-full px-1 text-[12px] text-muted-foreground">
+      <div className="flex h-[38px] items-center gap-0.5 rounded-xl border border-border bg-card/80 px-1 text-[12px] text-muted-foreground">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}

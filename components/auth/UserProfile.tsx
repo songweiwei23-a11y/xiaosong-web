@@ -76,14 +76,17 @@ export function UserProfile() {
         aria-expanded={open}
         aria-label="账户菜单"
         title="我的账户、会员中心、退出登录"
-        className="flex items-center gap-2 rounded-lg p-2 text-sm transition-colors hover:bg-muted sm:px-2 sm:py-1"
+        className="flex items-center rounded-full transition-transform hover:scale-105"
       >
-        <UserIcon className="h-4 w-4 text-muted-foreground" />
-        <span className="hidden max-w-[14rem] truncate text-foreground sm:inline">{user.email}</span>
-        <ChevronDown className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+        {/* 2026-11-23 界面还原阶段 2：顶栏右侧统一成圆形渐变头像（方案一稿），邮箱放进菜单顶上 */}
+        <span className="flex h-[38px] w-[38px] items-center justify-center rounded-full border-2 border-card bg-gradient-to-br from-pink-300 to-violet-400 text-[14px] font-semibold uppercase text-white">
+          {user.email?.trim()?.[0] || <UserIcon className="h-4 w-4" />}
+        </span>
+        <ChevronDown className={`sr-only ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 z-50 mt-2 w-48 rounded-xl border border-border bg-card p-1.5 shadow-lg">
+        <div role="menu" className="absolute right-0 z-50 mt-2 w-56 rounded-xl border border-border bg-card p-1.5 shadow-lg">
+          <div className="truncate border-b border-border px-2.5 pb-2 pt-1 text-[12px] text-muted-foreground" title={user.email ?? undefined}>{user.email}</div>
           <Link role="menuitem" href="/dashboard/account" onClick={() => setOpen(false)} className={item}>
             <UserCog className="h-4 w-4 text-muted-foreground" /> 我的账户
           </Link>
