@@ -1,24 +1,32 @@
 import { splitBreakdownResult, TEMPLATE_SPEC } from './breakdown-templates';
 
+/*
+ * 原片分析的十二章（2026-11-22 产品方定：拆得更细、但不水）。
+ * 每章给字数上限：实测一份 2.5 万字的报告里同一句原话抄了七八遍，第九章四成篇幅是「固定/看不出」，
+ * 离单次输出上限（约 5.5 万字）还很远——问题是写得水，不是写不下。全文控制在约 1.3～1.6 万字。
+ * 新增的小节（编导决策、钩子链、可复用句式、植入怎么接、拍摄执行还原和降配、照学风险）都放进原有章里，不加章。
+ */
 const chapters = [
-  ['一眼看懂这条片', '点明具体观众为何点开、凭什么留下、结尾得到什么。选全片最值得学的一个编导决定，给出时间码和可对照的细节。'],
-  ['值不值得学', '解读实际提供的点赞与粉丝、收藏、评论、转发线索。分清投流未知、名人身份、偶发事件、成本、挂车以及适用条件。作品价值和当前档案的可行性分别判断。'],
-  ['账号、人设与观众关系', '从六类人设、观察视角和呈现方式辨认作者与观众的关系；引用建立信任、专业或亲近感的动作原话。指出可观察的系列线索，单条不足以判断账号长期定位。'],
-  ['选题和观看理由', '具体到哪类人在什么处境关心什么。拆人货场、三有（有用、有趣、有共鸣）、最多两个八大爆款元素的位置和证据。区分流量型、人设型、变现型的主要作用，实体店看实际到店理由。'],
-  ['第一帧、前两秒和前五秒', '静音看第一帧能读懂什么，前两秒靠什么抓人，第一句话加了什么信息，五秒内留下哪个问题。开篇36计和六大钩子按证据匹配，追踪承诺到兑现秒数。'],
-  ['四大脚本与整片骨架', '辨认主线和辅线。晒过程看任务、选择、结果；教知识看误区、方法、验证；聊观点看立场、反对意见、论据；讲故事看愿望、阻碍、选择、代价。确有起号36计再注明，以本片具体内容串起骨架。'],
-  ['全片时间线与观众心理变化', '按信息变化分段，从开头覆盖至最后一个有证据的时点。列时间、此前已知、本段新增的台词或画面证据、接下来等什么。找首次证据、转折、高潮和兑现；指出一处可剪或需保留的段落并解释删掉的影响。'],
-  ['情绪、台词和证据', '标出情绪曲线、起伏位置、触发动作和关键原话。分清自述、现场证据和推测，辨别同期声、旁白、字幕。判断情绪是否有足够支撑，声画在哪处互补或重复。'],
-  ['逐镜头画面与剪辑', '统计检出和有图数量，节奏一览，逐镜细节和全片发现。只写原镜号与原时间范围，背景音乐只按可确认线索描述。'],
-  ['标题、封面和字幕包装', '有标题才评价；实际平台封面未知时另评第一帧能否作封面。判断标题、第一句话、字幕花字如何补充、重复或泄底，包装与正片是否兑现同一承诺。'],
-  ['结尾兑现与商业作用', '回看开场承诺，用最后的原话、读数、动作或结果核对。观众能记住事件、作者还是解决问题的能力？指出降低哪种顾虑、现场可见的行动引导，区分内容设计和实际效果。'],
-  ['最值得拿走的创作逻辑', '提炼1～3个有证据的决定，逐条给出原片位置、起作用的原因、成立条件、换行业仍可借用的部分和照搬会失效的部分。保留观看理由，放开地名、标题句式、具体道具和段数。'],
+  ['一眼看懂这条片', '300 字以内。点明具体观众为何点开、凭什么留下、结尾得到什么。选全片最值得学的一个编导决定，给出时间码。'],
+  ['值不值得学', '400 字以内。解读实际提供的点赞与粉丝、收藏、评论、转发线索；分清投流未知、名人身份、偶发事件、成本、挂车以及适用条件。另起一行写「照学的风险」：危险行为、植入没标广告、请人模仿或肖像版权、不雅台词，逐项有就点出证据，都没有写「无」。不在这一章对照当前档案（第十三章再写）。'],
+  ['账号、人设与观众关系', '400 字以内。从六类人设、观察视角和呈现方式辨认作者与观众的关系；建立信任、专业或亲近感的动作只举最关键的两三处，原话写「见 07 第 N 段」。可观察的系列线索一句，单条不足以判断长期定位就说明。'],
+  ['选题和观看理由', '500 字以内。具体到哪类人在什么处境关心什么。拆人货场、三有（有用、有趣、有共鸣）、最多两个八大爆款元素的位置和证据：人、货、场、三有、爆款元素、主要作用（流量型、人设型、变现型）各写一行，每行带时间码证据。实体店写实际到店理由。'],
+  ['第一帧、前两秒和前五秒', '600 字以内。静音看第一帧能读懂什么，前两秒靠什么抓人，第一句话加了什么信息，五秒内留下哪个问题；开篇36计和六大钩子按证据匹配；承诺在第几秒提出、第几秒兑现。另起一行写「开场句式」：把第一句话提炼成能换题材套用的句式（用 X、Y 表示可替换处），不照抄原句。'],
+  ['四大脚本与整片骨架', '600 字以内。辨认主线和辅线（晒过程看任务、选择、结果；教知识看误区、方法、验证；聊观点看立场、反对意见、论据；讲故事看愿望、阻碍、选择、代价），确有起号36计再注明。写一句能直接套的结构公式（「A → B → C」）。再写 2～3 条「编导决策」，按「决策 1」「决策 2」编号：原片位置｜没选的做法 → 选了什么 → 换来什么、代价是什么。'],
+  ['全片时间线与观众心理变化', '2000 字以内。全片唯一逐句引用原话的章节，其他章引用写「见 07 第 N 段」。用表格：| 段 | 时间 | 本段新增（原话或画面证据） | 观众接下来等什么 | 距上一个新问题几秒 |，从开头覆盖到最后一个有证据的时点。表后写「钩子链」：超过 30 秒没有新问题的地方标为流失风险，写证据；再找首次证据、转折、高潮和兑现；指出一处可剪或需保留的段落并解释删掉的影响。'],
+  ['情绪、台词和证据', '800 字以内。情绪曲线类型和 3～5 个起伏点（时间、触发动作、靠什么），分清自述、现场证据和推测，辨别同期声、旁白、字幕；声画互补或重复各举一处。另起一节「可复用句式」3～5 个：句式模板（用 X、Y 表示可替换处）＋原片位置（见 07 第 N 段）＋用在什么时候，不照抄整句。'],
+  ['逐镜头画面与剪辑', '5000 字以内。系统会把程序算好的节奏数据放在本章开头，不要重抄数字。先写 3～5 条节奏发现（快慢分布、语速变化、最长无口播段的作用、景别与情绪、置景和声画关系），再写关键镜头卡片，最后写逐镜一览表。只写原镜号与原时间范围，背景音乐只按可确认线索描述。'],
+  ['标题、封面和字幕包装', '400 字以内。有标题才评价；实际平台封面未知时另评第一帧能否作封面。字幕花字按类型（任务说明、人物标签、情绪放大、广告说明）各一句说清作用，判断包装与正片是否兑现同一承诺。'],
+  ['结尾兑现与商业作用', '800 字以内。回看开场承诺，用最后的原话、读数、动作或结果核对；观众能记住事件、作者还是解决问题的能力；现场可见的行动引导；区分内容设计和实际效果。另起一节「植入怎么接进去」：过渡句（见 07 第 N 段）、插在第几秒占全片多少、和场景的关系、靠什么让观众没划走、代价；没有植入写「无植入」。'],
+  ['最值得拿走的创作逻辑', '1200 字以内。提炼 1～3 个有证据的决定，逐条给出原片位置、起作用的原因、成立条件、照搬会失效的部分，可引用第 06 章的决策编号。另起一节「拍摄执行还原」：机位数、设备、人员分工、场景数，每项标「推测」并写看到了什么才这么推；再写「一人手机降配」：每项换成一个人用手机能做到的做法。不写当前账号具体拍什么（第十三章写）。'],
 ] as const;
 
 const heading = (i: number) => '### ' + String(i + 1).padStart(2, '0') + ' ' + chapters[i][0];
 export const reportOutline = () => chapters.map(([, detail], i) => heading(i) + '\n' + detail).join('\n\n');
 export const outcomeEvidenceRule = '删剪的影响只谈信息、节奏和理解。缺对照实验时不得断言提升完播率或成交，不能根据画面断定制作零成本、观众注意力百分比。没有直接证据的动作不补写。';
 export const reportEnd = '<!--原片分析结束-->';
+/** 写作通则：放在十二章之前（2026-11-22） */
+export const reportWritingRules = '全文约 1.3～1.6 万字，每章不超过标注的字数，宁短勿水。同一句原话只在第 07 章引一次，其他章写「见 07 第 N 段」。推断的内容（机位、设备、观众会在哪划走、语气）标「推测」并写看到了什么才这么推；看不出就写「—」或「画面看不出」，不写「固定/看不出」「推测」凑字。人物身份、品牌看不出就不认定。';
 
 function unsupportedOutcome(text: string) {
   return text.split(/[。！？\n]/).some(line =>
@@ -26,20 +34,24 @@ function unsupportedOutcome(text: string) {
     /(?:完播率|转化率|成交率)(?:会|将|能)?(?:大幅|显著|必然|一定)(?:提升|提高|上涨)|注意力\s*(?:100[%％]|百分之百)|(?:^|[，、：:\s+])(?:零|0)成本(?:可|复|拍)/.test(line));
 }
 
-// 两份实测报告的输出约为每字符 0.84 token。用估算高位预留结构与波动空间。
+/*
+ * 第九章改成「关键镜头卡片 + 每镜一行的逐镜一览」（2026-11-22）：一行约 80 token，72 镜也只要几千字，
+ * 一次就写得下；只有镜头多到一次写不下才分批补行。
+ */
 export function shotWritingMode(count: number) {
-  const tokens = (20000 + 650 * count) * 0.85;
-  return tokens >= 46500 ? 'batch' : tokens >= 39000 ? 'compact' : 'full';
+  return count > 150 ? 'batch' as const : 'full' as const;
 }
 
-export function shotDetailInstructions(mode: ReturnType<typeof shotWritingMode>) {
-  return `**一个镜头一段，不要把几个镜头合成一段**。每镜用四级标题「#### 镜头 3｜00:12.3–00:29.3｜17.0 秒｜●●●○○」，编号用原片编号。
-${mode === 'full' ? `**不要用一张十几列的大表**。节奏一览：| 镜头 | 时间 | 景别 | 这一镜干什么 | 情绪 |。每镜写五行：
+export function shotDetailInstructions(_mode?: ReturnType<typeof shotWritingMode>) {
+  return `第九章的镜头部分按这个顺序写：
+1. 关键镜头卡片 8～12 张：开场、首次证据、每个转折、高潮、兑现、结尾引导。每张用四级标题「#### 镜头 3｜00:12.3–00:29.3｜17.0 秒｜●●●○○」，编号用原片编号，下面五行：
 - **画面**：人物、动作和道具
 - **镜头语言**：景别、运镜、构图光线、写实写意、置景
-- **说了什么**：关键原话及同期声、旁白或字幕
+- **说了什么**：关键原话及同期声、旁白或字幕（长原话写「见 07 第 N 段」）
 - **声音**：可确认的声音线索
-- **作用**：为什么此时用这一镜，其证据或情绪作用` : '按原编号各写画面动作、关键声画证据和作用。相同机位与置景只集中交代一次；开场、首次证据、转折、兑现镜仍写细。'}`;
+- **作用**：为什么此时用这一镜（必写）
+看不出的项写「—」，不要用「推测」凑字。一个镜头一张卡，不要把几个镜头合成一张。
+2. 卡片之后写一行「**逐镜一览**」，接一张表：| 镜头 | 时间 | 景别 | 画面 | 作用 |。其余每个有图的镜头各占一行，镜头格只写数字，每格不超过 15 字；一个不漏、不合并。`;
 }
 
 // 广告法整理会把「最值得」改成「值得」（lib/output-guard）：章名比对时不计「最」，否则第十二章每次都被当成缺章、多调一次模型
@@ -57,10 +69,24 @@ function sections(text: string) {
   return map;
 }
 
+// 卡片正文到下一个标题、逐镜一览或表格行为止
+const CARD_RE = /^####\s+镜头\s*(\d+)[^\n]*\n([\s\S]*?)(?=^#{2,4}\s|^\*\*逐镜一览|^\|\s*(?:镜头\s*)?\d|^\|\s*镜头\s*\||(?![\s\S]))/gm;
+const ROW_RE = /^\|\s*(?:镜头\s*)?(\d{1,3})\s*\|([^\n]*)\|[ \t]*$/gm;
+const TABLE_HEAD_RE = /^\|\s*镜头\s*\|[^\n]*\n?|^\|(?:\s*:?-{2,}:?\s*\|)+[ \t]*\n?/gm;
+
 function shotCards(text: string) {
+  const cards = new Map<number, string>();
+  for (const m of text.matchAll(CARD_RE)) {
+    if (m[2].trim().length >= 18) cards.set(Number(m[1]), m[0].trim());
+  }
+  return cards;
+}
+
+/** 逐镜一览的行：镜号 → 整行（至少 4 格才算） */
+function shotRows(text: string) {
   const rows = new Map<number, string>();
-  for (const m of text.matchAll(/^####\s+镜头\s*(\d+)[^\n]*\n([\s\S]*?)(?=^#{2,4}\s|(?![\s\S]))/gm)) {
-    if (m[2].trim().length >= 18) rows.set(Number(m[1]), m[0].trim());
+  for (const m of text.matchAll(ROW_RE)) {
+    if (m[2].split('|').length >= 4) rows.set(Number(m[1]), m[0].trim());
   }
   return rows;
 }
@@ -69,6 +95,50 @@ export function reportShotNumbers(query: string) {
   const rows = query.split('## 镜头切分')[1]?.split('## 口播和对白')[0] || '';
   return [...new Set([...rows.matchAll(/^镜头(\d+)：\d\d:\d\d/gm)].map(m => Number(m[1])))].slice(0, 72);
 }
+
+/*
+ * 程序算的节奏数据（2026-11-22）：镜头切分和口播时间码手上都有，像「前 3 秒切几刀」一样算好给模型，
+ * 不花调用、数也准；拼报告时原样放在第九章开头，模型只解读不重抄。
+ */
+export const RHYTHM_HEADING = '## 节奏数据（程序按镜头和口播时间算的，准的）';
+type Span = { start: number; end: number };
+type Line = Span & { text: string };
+const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const spokenChars = (t: string) => t.replace(/🎼|[\s\p{P}\p{S}]/gu, '').length;
+
+export function rhythmLines(shots: Span[], transcript: Line[], duration: number): string[] {
+  if (!(duration > 0) || !shots.length) return [];
+  const w = duration <= 90 ? 10 : duration <= 240 ? 20 : 30;
+  const spoken = transcript.filter((t) => spokenChars(t.text) > 0 && t.end > t.start);
+  const out: string[] = [`- 每 ${w} 秒一格（口播字数按识别分段的时间比例估算）：`];
+  for (let a = 0; a < duration; a += w) {
+    const b = Math.min(duration, a + w);
+    const starting = shots.filter((s) => s.start >= a && s.start < b);
+    const cuts = starting.filter((s) => s.start > 0).length;
+    const avg = starting.length ? starting.reduce((x, s) => x + (s.end - s.start), 0) / starting.length : 0;
+    const chars = spoken.reduce((x, t) => x + spokenChars(t.text) * Math.max(0, Math.min(b, t.end) - Math.max(a, t.start)) / (t.end - t.start), 0);
+    out.push(`  - ${mmss(a)}–${mmss(b)}｜切 ${cuts} 刀 ${'▮'.repeat(Math.min(cuts, 15))}｜平均镜长 ${avg ? avg.toFixed(1) + ' 秒' : '—'}${spoken.length ? `｜口播约 ${(chars / (b - a)).toFixed(1)} 字/秒` : ''}`);
+  }
+  if (spoken.length) {
+    const sorted = [...spoken].sort((x, y) => x.start - y.start);
+    let covered = 0, cursor = 0, gap = { len: 0, from: 0, to: 0 };
+    for (const t of sorted) {
+      if (t.start - cursor > gap.len) gap = { len: t.start - cursor, from: cursor, to: t.start };
+      covered += Math.max(0, t.end - Math.max(cursor, t.start));
+      cursor = Math.max(cursor, t.end);
+    }
+    if (duration - cursor > gap.len) gap = { len: duration - cursor, from: cursor, to: duration };
+    const total = sorted.reduce((x, t) => x + spokenChars(t.text), 0);
+    out.push(`- 有口播的时长约占全片 ${Math.round((covered / duration) * 100)}%，有口播时平均约 ${(total / Math.max(covered, 1)).toFixed(1)} 字/秒`);
+    if (gap.len >= 3) out.push(`- 最长一段没有口播：${mmss(gap.from)}–${mmss(gap.to)}（约 ${Math.round(gap.len)} 秒）`);
+  }
+  return out;
+}
+
+const rhythmFrom = (query: string) => {
+  const body = query.split(RHYTHM_HEADING)[1]?.split(/\n## /)[0]?.trim();
+  return body ? '**节奏数据（程序按镜头和口播时间算的）**\n' + body : '';
+};
 
 type AskPart = (query: string, images: boolean, stage: string) => Promise<string>;
 export async function completeVideoReport(first: string, query: string, ask: AskPart, progress: (text: string) => void) {
@@ -79,7 +149,7 @@ export async function completeVideoReport(first: string, query: string, ask: Ask
   const missing = chapters.map((_, i) => i + 1).filter(n => !map.has(n) || unsupportedOutcome(map.get(n)!));
   if (missing.length) {
     const outline = missing.map(n => heading(n - 1) + '\n' + chapters[n - 1][1]).join('\n');
-    const correction = await ask(evidence + '\n依据随附画面和口播，只补写以下章节，标题逐字保留。' + outcomeEvidenceRule + '第九章只写节奏和发现。最后一行原样写 ' + reportEnd + ' 供系统核对完整性。\n' + outline + '\n适用的档案：' + profile, true, '核对原片章节与效果依据');
+    const correction = await ask(evidence + '\n依据随附画面和口播，只补写以下章节，标题逐字保留。' + reportWritingRules + outcomeEvidenceRule + '第九章只写节奏发现。最后一行原样写 ' + reportEnd + ' 供系统核对完整性。\n' + outline + '\n适用的档案：' + profile, true, '核对原片章节与效果依据');
     if (!correction.trimEnd().endsWith(reportEnd)) throw new Error('拆片未完成：补充章节尚未写到结尾');
     const fixed = sections(correction.replace(reportEnd, ''));
     for (const n of missing) {
@@ -91,26 +161,37 @@ export async function completeVideoReport(first: string, query: string, ask: Ask
   const summary = map.get(9)!;
   const numbers = reportShotNumbers(query);
   const cards = shotCards(summary);
-  const needed = numbers.filter(n => !cards.has(n));
-  const mode = shotWritingMode(numbers.length);
-  for (let start = 0; start < needed.length; start += 12) {
-    const batch = needed.slice(start, start + 12);
+  const rows = shotRows(summary);
+  const covered = (n: number) => cards.has(n) || rows.has(n);
+  const needed = numbers.filter(n => !covered(n));
+  for (let start = 0; start < needed.length; start += 24) {
+    const batch = needed.slice(start, start + 24);
     for (let attempt = 0; attempt < 2; attempt++) {
-      const remaining = batch.filter(n => !cards.has(n));
+      const remaining = batch.filter(n => !covered(n));
       if (!remaining.length) break;
-      const raw = await ask(evidence + '\n只输出这些镜号的四级标题和卡片：' + remaining.join('、') + '。直接从第一张卡片开始，不写节奏表和其他章节。\n' + shotDetailInstructions(mode), true, '补齐逐镜画面');
-      for (const [n, card] of shotCards(raw)) if (remaining.includes(n)) cards.set(n, card);
+      const raw = await ask(evidence + '\n只输出这些镜号在「逐镜一览」表里的行：' + remaining.join('、') + '。每行格式 | 镜头 | 时间 | 景别 | 画面 | 作用 |，镜头格只写数字，每格不超过 15 字；不写表头和其他文字。', true, '补齐逐镜一览');
+      for (const [n, row] of shotRows(raw)) if (remaining.includes(n)) rows.set(n, row);
     }
-    if (batch.some(n => !cards.has(n))) throw new Error('拆片未完成：部分镜号尚未写齐');
+    if (batch.some(n => !covered(n))) throw new Error('拆片未完成：部分镜号尚未写齐');
   }
-  const globalNotes = summary.replace(/^####\s+镜头\s*\d+[^\n]*\n[\s\S]*?(?=^#{2,4}\s|(?![\s\S]))/gm, '').trim();
+  const notes = summary.replace(CARD_RE, '').replace(ROW_RE, '').replace(TABLE_HEAD_RE, '').replace(/^\*\*逐镜一览\*\*[^\n]*\n?/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+  const rhythm = rhythmFrom(query);
+  // 卡片和一览都按原编号排；有卡片的镜号不在一览里重复。不在镜头表里的编号（模型自己合并、拆分时注明的）照样保留
+  const order = (ns: number[]) => [...new Set([...numbers.filter(n => ns.includes(n)), ...ns.sort((a, b) => a - b)])];
+  const cardList = order([...cards.keys()]).map(n => cards.get(n)!);
+  const rowList = order([...rows.keys()].filter(n => !cards.has(n))).map(n => rows.get(n)!);
+  const table = rowList.length ? '**逐镜一览**\n\n| 镜头 | 时间 | 景别 | 画面 | 作用 |\n|---|---|---|---|---|\n' + rowList.join('\n') : '';
   const assemble = () => chapters.map((_, i) => heading(i) + '\n\n' + map.get(i + 1)).join('\n\n');
-  map.set(9, globalNotes);
+  map.set(9, [rhythm, notes].filter(Boolean).join('\n\n'));
   const analysis = assemble();
-  map.set(9, [globalNotes, ...numbers.map(n => cards.get(n))].filter(Boolean).join('\n\n'));
+  map.set(9, [rhythm, notes, ...cardList, table].filter(Boolean).join('\n\n'));
   const report = assemble();
   progress(report);
-  const prompt = `【任务：拆片后的本账号创作方向】以下是已经完成的原片报告。依据观看机制和可用素材写第十三章。方向1是当前最值得拍的一条，在 profile_fit 解释可行性。其余四条有不同观看理由或证据，逐条给出可开拍的动作、提问和兑现方式。禁止编造档案事实。只交付下列标题和一个完整 JSON 数组，写完即结束。\n${TEMPLATE_SPEC}\n\n原片分析：\n${analysis}\n\n账号档案与用户关注点：\n${profile || '未选档案，给通用方向，profile_fit 留空。'}\n${query.match(/^- 用户想重点看：[^\n]*/m)?.[0] || ''}`;
+  /*
+   * 第十三章（2026-11-22）：五条和拆解连着——每条借第 06 章的编导决策或第 12 章的决定，拍法从第 12 章的「一人手机降配」落到这个账号的条件；
+   * 第 02 章不再对照档案，可行性在这里的 profile_fit 写。
+   */
+  const prompt = `【任务：拆片后的本账号创作方向】以下是已经完成的原片报告。依据观看机制和可用素材写第十三章。方向1是当前最值得拍的一条，在 profile_fit 解释可行性。其余四条有不同观看理由或证据，逐条给出可开拍的动作、提问和兑现方式。五条分别借不同的编导决策或决定：source_logic 开头写借的是「06 决策 N」或「12 决定 N」，再写原片证据。拍摄动作照第 12 章的「一人手机降配」落到这个账号手上的条件。禁止编造档案事实。只交付下列标题和一个完整 JSON 数组，写完即结束。\n${TEMPLATE_SPEC}\n\n原片分析：\n${analysis}\n\n账号档案与用户关注点：\n${profile || '未选档案，给通用方向，profile_fit 留空。'}\n${query.match(/^- 用户想重点看：[^\n]*/m)?.[0] || ''}`;
   let rejectedClaims: string[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
     let raw = await ask(prompt + '\n账号本人是作品的作者，他的客户是观众。先辨清谁提供什么服务、谁是观众。每条由账号本人拿已列素材开拍；不要替他的客户设计客户自己的业务视频。对档案写明的资源，在 profile_fit 内用「」逐字引用其中一段至少四字的具体素材或能力。五个标题直接写具体作品，不留 X、某某、待填行业等占位。没有档案时按原片提出五个具体的示范场景，说明需准备的条件。每条围绕一个现场能回答的问题，建议三个推进段和三个关键镜头，每个字段一两句话。相同台词不在多个字段重抄。严禁把播放后台、流量对照实验、客户反馈当作档案已有素材。' + outcomeEvidenceRule + (attempt ? '\n上次未通过完整性或事实核对。请直接纠正以下问题，交付完整的五条：' + rejectedClaims.join('、') : ''), false, '生成五个可拍方向');

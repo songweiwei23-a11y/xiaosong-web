@@ -14,7 +14,7 @@ import { OPENING_CARDS } from './opening-cards';
 import { GROWTH_TACTICS } from './growth-tactics';
 import { CONTENT_ROLE_LIST } from './content-roles';
 import { fmtTime, type Shot, type KeyFrame } from './video-frames';
-import { outcomeEvidenceRule, reportEnd, reportOutline, shotDetailInstructions, shotWritingMode } from './video-report';
+import { outcomeEvidenceRule, reportEnd, reportOutline, reportWritingRules, rhythmLines, RHYTHM_HEADING, shotDetailInstructions, shotWritingMode } from './video-report';
 import { allStructureNames } from './creation-tree';
 
 export const BREAKDOWN_TASK_TYPE = '拆解爆款';
@@ -145,6 +145,8 @@ export function buildBreakdownPrompt(p: BreakdownPromptInput): string {
     ? p.transcript.filter((t) => t.text.trim()).map((t) => `[${fmtTime(t.start)}-${fmtTime(t.end)}] ${t.text.trim()}`).join('\n')
     : '';
   const meta = metaLines(p.meta);
+  // 程序算的节奏数据（每段切几刀、平均镜长、语速、最长无口播段）：只给拆的这一段
+  const rhythm = rhythmLines(p.shots.filter((s) => s.start < p.duration), p.transcript, p.duration);
 
   return `【任务：拆解爆款】你是做了十年短视频的编导老师，现在带学员逐帧拆一条爆款。目的不是夸它，是拆出**能学走的东西**。
 
@@ -164,7 +166,7 @@ ${shotRows}
 
 ## 口播和对白（语音识别出来的，带大致时间；同音字可能错，按意思理解）
 ${transcript || (p.pastedScript?.trim() ? `（没识别出声音，下面是用户贴的文案）\n${p.pastedScript.trim()}` : '（这条没有识别出口播，可能是纯画面 + 音乐）')}
-
+${rhythm.length ? `\n${RHYTHM_HEADING}\n${rhythm.join('\n')}\n` : ''}
 ${taxonomy()}
 
 ## 你看不到、听不到的（必须老实）
@@ -174,16 +176,16 @@ ${taxonomy()}
 - **分清谁在说**：人物对着镜头说的是同期声；用第三人称讲"她/他"的是旁白。语音识别分不清"他"和"她"，按画面判断
 - **看清道具属于哪个镜头**：这个镜头里人物拿着什么就写什么，不要把别的镜头里的东西（话筒、酒瓶）挪过来
 - **声音**：识别结果里带 🎼 的那一段有背景音乐，可以直接写"有背景音乐"；具体什么曲风、有没有音效、语气语速，听不到，推断的写「（推测）」
-- 大部分镜头只截了一张图，**运镜**只能从同一镜头的前后几张图判断；判断不了写「固定/看不出」，不要编
+- 大部分镜头只截了一张图，**运镜**只能从同一镜头的前后几张图判断；判断不了写「—」，不要编
 - 看不清的细节写「看不清」，不要猜内容
 
 ## 原片分析任务
 按以下十二章分析原片。每章使用给定的三级标题，保留两位数章号。给关键判断标出时间、可辨认的动作或原话。没有留存、成交或投流数据时，观众心理只作有证据的解释。用大白话，还原编导做了什么选择、这个选择怎样起作用。档案只用于判断哪些做法值得学。
+${reportWritingRules}
 ${reportOutline()}
 第六章使用注册表里的结构名：${allStructureNames().join('、')}。归不进去可以写「未归入注册表」。
 第九章注明：共检出 ${st.count} 镜，有图 ${visibleShots.length} 镜。${visibleShots.length < st.count ? '本片为代表镜头抽样，没截图的镜号不编画面。' : ''}
-先给节奏一览和 3～5 条镜头层面的发现（平均镜长、开场切换、景别与情绪、置景和声画关系），再写每镜。没有可观察的声音或运镜就注明。
-${mode === 'batch' ? '逐镜卡片另行分批写，本次第九章只写覆盖范围、节奏和全片发现。' : shotDetailInstructions(mode)}
+${mode === 'batch' ? '本次第九章只写覆盖范围、节奏发现和关键镜头卡片，逐镜一览另行分批写。' : shotDetailInstructions(mode)}
 ${outcomeEvidenceRule}
 本轮止于第十二章。写完第十二章，最后一行原样写 ${reportEnd} 供系统核对结尾。第十三章五个新作品会依据完成后的分析另行生成。
 ${p.meta.focus?.trim() ? '用户想重点看的（' + p.meta.focus.trim() + '）请具体回应。' : ''}
