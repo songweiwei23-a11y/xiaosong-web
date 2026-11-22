@@ -1,6 +1,6 @@
 import type { HandoffPayload } from '@/lib/handoff';
 import { carriesScript, carriedIntent, intentBlock, continuationRules, isTopicDirectionSource } from '@/lib/creation-continuation';
-import { VIRAL_ELEMENTS, viralElementById, elementsFitting, elementsPerTopic, industryKeysOf } from '@/lib/viral-elements';
+import { VIRAL_ELEMENTS, viralElementById, elementsFitting, elementsPerTopic, industryKeysOf, elementStackRule, elementFieldFormat } from '@/lib/viral-elements';
 import { viralElementPrompt1021 as viralElementPrompt } from '@/lib/tool-first-1021';
 import { businessLines } from '@/lib/profile-summary';
 import { tacticBrief, tacticsBlockedBy } from '@/lib/growth-standards';
@@ -464,11 +464,13 @@ export function buildTopicBoardQuery(input: TopicBoardInput): TopicBoardQuery {
       const droppedNames = fit.dropped.map((id) => viralElementById(id)?.name ?? id);
       const perTopic = Math.min(elementsPerTopic(difficulty), fit.ids.length);
       const elementBlock = fromDirection
-        ? (fitNames.length ? `【可用的爆款元素】${fitNames.join('、')}。每条选择一个能用实际素材兑现的主元素。先找观众值得看的具体问题与动作，再写标题。整批素材允许时用至少三类主元素。` : '')
+        ? (fitNames.length ? `【可用的爆款元素】${fitNames.join('、')}。${perTopic >= 2 ? '每条选一个主元素和一个辅元素，都要能用实际素材兑现。' : '每条选择一个能用实际素材兑现的主元素。'}先找观众值得看的具体问题与动作，再写标题。整批素材允许时用至少三类主元素。` : '')
         : viralElementPrompt(fit.ids);
       if (elementBlock) {
         query += `${elementBlock}\n\n`;
       }
+      // 创意档位决定每条叠几个元素（2026-11-21：高创意 2 个叠加，中等、容易 1 个）
+      if (fitNames.length) query += `【这批的爆款元素用法｜${difficulty}】\n${elementStackRule(perTopic)}\n\n`;
       
       /*
        * 这批选题的目的。原来是二选一：勾了成交理由就是"变现选题"，没勾就是
@@ -528,7 +530,9 @@ export function buildTopicBoardQuery(input: TopicBoardInput): TopicBoardQuery {
       if (viralCases) query += `- 爆款案例：${viralCases}\n`;
       query += `- 生成数量：${topicCount}条\n`;
       query += `- 创意难度：${difficulty}\n`;
-      query += `- 每条流量选题最多用 ${perTopic} 个爆款元素（容易执行 1 个、中等创意最多 2 个、高创意最多 3 个）：一个用好，比几个硬拼强；几个都贴着这条话题时才一起用\n`;
+      query += perTopic >= 2
+        ? `- 每条选题叠加 2 个爆款元素（主元素＋辅元素，同一件事里互相放大；素材撑不起时才只用 1 个并写明原因）\n`
+        : `- 每条选题用 1 个爆款元素，做足这一个\n`;
       query += `- 开头钩子：${withHook ? '✅ 需要生成3秒钩子' : '❌ 不需要'}\n\n`;
       
       // 明确输出格式要求
@@ -604,15 +608,15 @@ export function buildTopicBoardQuery(input: TopicBoardInput): TopicBoardQuery {
         ? '一句话说明如何用这一条的实际素材回答观众的问题。贴合时可以标出36计或四大脚本的标准名称。\n\n'
         : `格式：36计·第N计 计名，或 四大脚本·结构（${SCRIPT_STRUCTURE_NAMES.join(' / ')}，写全名）。写清本题里的具体动作。\n\n`;
       if (fromDirection) {
-        query += '**爆款元素**：主元素名｜可拍证据与观众看点。可选辅助元素放后面。写出观众能从内容看到什么。\n\n';
+        query += `**爆款元素**：格式为${elementFieldFormat(perTopic)}。写出观众能从内容看到什么。\n\n`;
       } else if (selectedElements.length > 0) {
         // 用全名（「最差选题」而不是「最差」），和上面那段句式对得上
         const elementsText = selectedElements
           .map((id) => viralElementById(id)?.name ?? id)
           .join('、');
-        query += `**1️⃣ 爆款元素**\n格式为「主元素名｜哪个具体镜头能让观众看到这个看点」。主元素从 ${elementsText} 里选，用自己的话命题。\n\n`;
+        query += `**1️⃣ 爆款元素**\n格式为${elementFieldFormat(perTopic)}。元素从 ${elementsText} 里选，用自己的话命题。\n\n`;
       } else {
-        query += '**1️⃣ 爆款元素**\n格式为「主元素名｜哪个具体镜头能让观众看到这个看点」。按本条可拍素材选择一个主元素，四大脚本有合适的辅助元素可以补在后面。\n\n';
+        query += `**1️⃣ 爆款元素**\n格式为${elementFieldFormat(perTopic)}。按本条可拍素材选元素。\n\n`;
       }
       query += `**2️⃣ 开篇钩子**\n`;
       if (withHook && fromDirection) {

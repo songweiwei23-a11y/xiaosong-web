@@ -13,7 +13,7 @@ import { openCreationSafely } from "@/lib/creation-session";
 import { topicReference, carriedIntent, originForResult, isTopicDirectionSource } from '@/lib/creation-continuation';
 import { buildCreationHandoff } from '@/lib/creation-flow';
 import { GROWTH_TACTICS } from "@/lib/growth-tactics";
-import { VIRAL_ELEMENTS, viralElementById, industryKeysOf, elementFitNote, elementsPerTopic } from "@/lib/viral-elements";
+import { VIRAL_ELEMENTS, viralElementById, industryKeysOf, elementFitNote, elementsPerTopic, DIFFICULTY_HINTS } from "@/lib/viral-elements";
 import { CONTENT_ROLE_LIST, ROLE_SPECS, type ContentRole } from "@/lib/content-roles";
 import { resolveMix, type MixSetting, type ResolvedMix } from "@/lib/content-mix";
 import { ContentMixBar, MixCheckLine } from "@/components/workspace/ContentMix";
@@ -141,7 +141,8 @@ export default function TopicPage() {
   // 快速 3 条（2026-10-09 产品方要的档位）：用户自己选了快，才压篇幅；默认档位照旧不设上限
   const [quickTopics, setQuickTopics] = useState(false);
   const [withHook] = useState(true);
-  const [difficulty, setDifficulty] = useState("中等创意");
+  // 2026-11-21 产品方：默认高创意（每条叠加 2 个爆款元素）
+  const [difficulty, setDifficulty] = useState("高创意");
   /**
    * 这一批选题用哪一计拍。空 = 不指定，模型自由发挥。
    * 从起号页「按这一计去选题」带过来，也可以在这一页直接选。
@@ -916,8 +917,8 @@ export default function TopicPage() {
               stacked
               hint={
                 selectedElements.length > 0
-                  ? `已选 ${selectedElements.length} 个，每条用 ${elementsPerTopic(difficulty)} 个，轮流用到各条上`
-                  : `不选就从八个里挑，每条用 ${elementsPerTopic(difficulty)} 个（由下面的创意难度定）`
+                  ? `已选 ${selectedElements.length} 个，每条${elementsPerTopic(difficulty) >= 2 ? "叠加 2" : "用 1"} 个，轮流用到各条上`
+                  : `不选就从八个里挑，每条${elementsPerTopic(difficulty) >= 2 ? "叠加 2" : "用 1"} 个（由下面的创意难度定）`
               }
             >
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -1128,6 +1129,7 @@ export default function TopicPage() {
                   </button>
                 ))}
               </div>
+              {DIFFICULTY_HINTS[difficulty] && <p className="mt-1.5 text-[11.5px] text-muted-foreground">{DIFFICULTY_HINTS[difficulty]}</p>}
             </Field>
           </CollapsibleSection>
 

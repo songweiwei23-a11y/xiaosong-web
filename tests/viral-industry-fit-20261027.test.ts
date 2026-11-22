@@ -70,13 +70,14 @@ describe('按行业筛选', () => {
 });
 
 describe('创意难度 → 流量选题每条用几个', () => {
-  it('容易执行 1 个、中等创意 2 个、高创意 3 个；助理的说法也认；认不出的按中等', () => {
+  // 2026-11-21 产品方重定：中等创意 1 个做足，高创意 2 个叠加
+  it('容易执行 1 个、中等创意 1 个、高创意叠加 2 个；助理的说法也认；认不出的按 1 个', () => {
     expect(elementsPerTopic('容易执行')).toBe(1);
-    expect(elementsPerTopic('中等创意')).toBe(2);
-    expect(elementsPerTopic('高创意')).toBe(3);
+    expect(elementsPerTopic('中等创意')).toBe(1);
+    expect(elementsPerTopic('高创意')).toBe(2);
     expect(elementsPerTopic('简单易上手')).toBe(1);
-    expect(elementsPerTopic('高难度')).toBe(3);
-    expect(elementsPerTopic('乱写')).toBe(2);
+    expect(elementsPerTopic('高难度')).toBe(2);
+    expect(elementsPerTopic('乱写')).toBe(1);
   });
 });
 
@@ -273,7 +274,7 @@ describe('选题提示词：按档案行业和创意难度拼出来', () => {
     const profile = { profile_name: '数码测试号', account_track: ['数码科技'], product_category: ['数码家电'], target_age: ['25-30岁'], target_occupation: ['白领'] };
     const { query } = buildTopicBoardQuery(input({ selectedProfile: profile as never, selectedElements: ['hormone', 'celebrity'] }));
     expect(query).toContain('【本档案行业适用的爆款元素】头牌。荷尔蒙不适用于这个行业，不要用');
-    expect(query).toContain('每条流量选题最多用 1 个爆款元素');
+    expect(query).toContain('每条选题用 1 个爆款元素');
     expect(query).not.toContain('异性会多看你两眼');
     expect(query).toContain('（必填，至少一个，写明用哪个，可选：头牌）');
     expect(query).toMatch(/爆款元素=候选 头牌（/);
@@ -310,6 +311,6 @@ describe('选题提示词：按档案行业和创意难度拼出来', () => {
   it('没选档案：不出行业适用行，按创意难度给个数', () => {
     const { query } = buildTopicBoardQuery(input({ difficulty: '容易执行' }));
     expect(query).not.toContain('【本档案行业适用的爆款元素】');
-    expect(query).toContain('每条流量选题最多用 1 个爆款元素');
+    expect(query).toContain('每条选题用 1 个爆款元素');
   });
 });

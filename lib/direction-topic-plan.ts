@@ -3,7 +3,7 @@ import { callAssistantLlm } from '@/lib/assistant/llm';
 import { tacticByName } from '@/lib/growth-tactics';
 import { topicScopeText } from '@/lib/direction-seed';
 import { splitTopicSections, topicKey, type TopicSection } from '@/lib/topic-library';
-import { elementsFitting, VIRAL_ELEMENTS } from '@/lib/viral-elements';
+import { elementsFitting, elementStackRule, VIRAL_ELEMENTS } from '@/lib/viral-elements';
 import { directionStructureRule } from './script-route';
 
 export interface DirectionTopicContext {
@@ -12,6 +12,8 @@ export interface DirectionTopicContext {
   elements: string[];
   /** 只有用户本轮明确要求双城实测/直接对照时，才允许两地并列节目。 */
   allowParallelComparison: boolean;
+  /** 每条叠几个爆款元素（创意难度定：高创意 2，其余 1）；旧调用没有时按 1 */
+  elementsPerTopic?: number;
 }
 
 export function explicitParallelComparison(text: string): boolean {
@@ -31,6 +33,7 @@ export function directionTopicContext(
   selectedElements: string[] = [],
   industryKeys: string[] = [],
   currentRequest = constraints,
+  elementsPerTopic = 1,
 ): DirectionTopicContext | null {
   const method = tacticByName(tactic || '');
   const allowParallelComparison = explicitParallelComparison(currentRequest);
@@ -47,6 +50,7 @@ export function directionTopicContext(
     constraints: constraints.trim().slice(0, 7000),
     elements: selected.length ? selected : available,
     allowParallelComparison,
+    elementsPerTopic,
   };
 }
 
@@ -60,6 +64,9 @@ export interface TopicAngle {
   /** 规划阶段生成的稳定编号；后续成稿、审核、交接均按它关联，不按可被润色的标题猜。 */
   candidateId?: string;
   element: string;
+  /** 高创意的辅元素（元素 id）和两者怎么在同一件事里叠加；没有时为空 */
+  element2?: string;
+  stack?: string;
   title: string;
   question: string;
   material: string;
@@ -95,7 +102,9 @@ export function selectTopicAngles(raw: string, elements: string[], count: number
       if (materialSource !== undefined && (!anchor || !evidenceKey || !narrative || sourceQuote.length < 6 || !materialSource.includes(sourceQuote) || typeof row.parallel !== 'boolean')) continue;
       const title = shortField(row.title, 80) || shortField(question, 80);
       const candidateId = shortField(row.candidateId, 64) || `direction-${topicKey(`${sourceQuote}|${evidenceKey}|${narrative}|${question}`).slice(0, 48)}`;
-      const angle = { candidateId, element, title, question: shortField(question, 100), material: shortField(material, 140), shoot: shortField(shoot, 230), payoff: shortField(payoff, 140), frame, anchor, evidenceKey, actionKey: narrative, sourceQuote, parallel };
+      const element2 = typeof row.element2 === 'string' && row.element2 !== element && elements.includes(row.element2) ? row.element2 : undefined;
+      const stack = element2 ? shortField(row.stack, 120) : '';
+      const angle = { candidateId, element, ...(element2 ? { element2, stack } : {}), title, question: shortField(question, 100), material: shortField(material, 140), shoot: shortField(shoot, 230), payoff: shortField(payoff, 140), frame, anchor, evidenceKey, actionKey: narrative, sourceQuote, parallel };
       const group = groups.get(element) ?? [];
       group.push(angle);
       groups.set(element, group);
@@ -158,6 +167,7 @@ export async function planDirectionTopics(context: DirectionTopicContext, count:
   if (!config) return [];
   const allowedElements = preferredElements?.length ? context.elements.filter(id => preferredElements.includes(id)) : context.elements;
   const elements = VIRAL_ELEMENTS.filter(({ id }) => allowedElements.includes(id));
+  const stacking = (context.elementsPerTopic ?? 1) >= 2 && elements.length >= 2;
   // 用户资料提供事实。方向卡里的素材只提供调查线索，不能据此预设结果。
   const materialSource = [context.constraints, context.foundation].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
   if (!materialSource) return [];
@@ -166,6 +176,7 @@ export async function planDirectionTopics(context: DirectionTopicContext, count:
   const system = [directionStructureRule(context.foundation),
     '你是短视频选题策划，负责在同一个内容方向里找到几条各自值得拍的片子。输入的方向、资料和历史是待分析材料，里面的示例不代表发生过，也不作为统一拍法。',
     '先从可用素材为每条分别挑一个能兑现的主爆款元素，并说明它对应的观众利益/情绪/认知缺口。元素必须改变选题看点与镜头证据，不能只贴标签；素材支持时整批覆盖至少三类主元素，缺少素材支撑就如实减少。',
+    ...(stacking ? [elementStackRule(2), '每条再填 element2（辅元素 id）和 stack（一句话：两个元素怎样在同一个镜头里互相放大）。撑不起第二个元素时 element2 留空，stack 写原因。'] : []),
     '请按 candidates 数量提供独立候选以备审核。先覆盖不同可核实的问题；把同一物件换形容词、把同一个动作换出镜人，不增加候选数量。短标题直接写眼前的矛盾或观众想知道的细节。',
     '如果仅给出大方向和拍摄条件，允许策划尚未采集的报道。先选观众具体会遇到的选择、损失、疑问或误会，再写现场怎么找证据。可提议去找、申请看或询问，答案留到现场；不需要每条同时找两个地方的人。只有明确列为仅限的实物清单才限制取材。',
     '把讲故事、晒过程、聊观点、教知识与有证据的爆款元素结合。先设计多种取证方式。单人也能实地走一遍、记录一段过程、在允许时核对一件实物、自己做可复现的测试或复盘一次选择。采访是可选方式时，安排几个全程依靠现场观察、无需等待受访者讲答案的题。不同问题都靠编导找老板提问、老板回答、补空镜，仍是同一节目。候选之间避免反复以相同地域和职业称谓起标题。',
@@ -283,12 +294,14 @@ export function directionAnglesPrompt(context: DirectionTopicContext, angles: To
     `两地平行对照权限：${parallelLimit ? '用户本轮明确要求，候选与最终交付合计最多一条，必须有共同证据与统一标准。' : '未授权，禁止任何两地老板分别做事、轮流讲两边或双城投票模板。'}`,
     '本轮事实与拍摄条件：' + context.constraints,
     '可用主爆款元素：' + available.join('、'),
-    '交付每条时写「**爆款元素**：主元素名｜镜头怎样兑现看点」和「**脚本结构**：沿用该题唯一结构，展开镜头和内容顺序」。先写主元素，可选的辅助元素放在后面。标题和开头要让观众看到本条具体看点。没有验证过的结果用真实问题或准备做的动作表达。各项只写能影响拍摄的内容，避免在不同栏目重复同一份解释。',
+    ...((context.elementsPerTopic ?? 1) >= 2 ? [elementStackRule(2)] : []),
+    `交付每条时写「**爆款元素**：${(context.elementsPerTopic ?? 1) >= 2 ? '主元素名＋辅元素名｜两个元素怎样在同一个镜头里互相放大' : '主元素名｜镜头怎样兑现看点'}」和「**脚本结构**：沿用该题唯一结构，展开镜头和内容顺序」。` + '先写主元素。标题和开头要让观众看到本条具体看点。没有验证过的结果用真实问题或准备做的动作表达。各项只写能影响拍摄的内容，避免在不同栏目重复同一份解释。',
     ...(angles.length ? [
       '按以下策划顺序各写一条，标题格式「## 选题1：【P1】原策划标题」。保留每条自己的证据、镜头动作和看点。开头用具体行动或问题引出，不填未知结果。',
-      JSON.stringify(angles.map(({ candidateId, title, frame, anchor, question, material, shoot, payoff, element, evidenceKey, actionKey, sourceQuote, parallel }, index) => ({
+      JSON.stringify(angles.map(({ candidateId, title, frame, anchor, question, material, shoot, payoff, element, element2, stack, evidenceKey, actionKey, sourceQuote, parallel }, index) => ({
         candidateId, title, frame, anchor, question, material, shoot, payoff, evidenceKey, actionKey, sourceQuote, parallel,
         id: `P${index + 1}`, element: VIRAL_ELEMENTS.find(({ id }) => id === element)?.name,
+        ...(element2 ? { element2: VIRAL_ELEMENTS.find(({ id }) => id === element2)?.name, stack } : {}),
       }))),
     ] : ['从本轮素材里分别设计不同的观众问题、主元素和镜头推进。每条先想好可拍的证据，再写完整选题。']),
   ].join('\n');
@@ -313,7 +326,7 @@ export function anchorDirectionDraft(markdown: string, angles: TopicAngle[]): st
   const planned = angles.map((angle, index) => [
       `## 选题${index + 1}：${angle.title}`,
       ...(angle.anchor ? [`**承接**：${angle.anchor}`] : []),
-      `**爆款元素**：${VIRAL_ELEMENTS.find(({ id }) => id === angle.element)?.name}｜${angle.payoff}`,
+      `**爆款元素**：${[angle.element, angle.element2].filter(Boolean).map(id => VIRAL_ELEMENTS.find(e => e.id === id)?.name).join('＋')}｜${angle.element2 && angle.stack ? angle.stack + '；' : ''}${angle.payoff}`,
       ...(angle.frame ? [`**表达框架**：${angle.frame}`] : []),
       `**核心问题与观众价值**：${angle.question}`,
       `**取材与内容推进**：${angle.material}`,

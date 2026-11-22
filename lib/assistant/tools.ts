@@ -86,7 +86,7 @@ function stepToBoard(s: { board?: unknown; text?: unknown; count?: unknown; plat
   const platform = str(s.platform);
   switch (s.board) {
     case 'topic':
-      return { kind: 'topic', input: { request: text, count: clampCount(s.count, 10, 3, 10), role: '按配比', platform, keywords: [], tracks: [], styles: [], elements: [], benchmarkAccounts: '', viralCases: '', difficulty: '中等创意' } };
+      return { kind: 'topic', input: { request: text, count: clampCount(s.count, 10, 3, 10), role: '按配比', platform, keywords: [], tracks: [], styles: [], elements: [], benchmarkAccounts: '', viralCases: '', difficulty: '高创意' } };
     case 'script':
       return { kind: 'script', input: { request: text, platform } };
     case 'review':
@@ -135,7 +135,7 @@ function stepToBoard(s: { board?: unknown; text?: unknown; count?: unknown; plat
 function continueBoard(to: string, request: string, count: number | undefined, platform: string): BoardAny | null {
   switch (to) {
     case 'topic':
-      return { kind: 'topic', input: { request, count: clampCount(count, 10, 3, 10), role: '按配比', platform, keywords: [], tracks: [], styles: [], elements: [], benchmarkAccounts: '', viralCases: '', difficulty: '中等创意' } };
+      return { kind: 'topic', input: { request, count: clampCount(count, 10, 3, 10), role: '按配比', platform, keywords: [], tracks: [], styles: [], elements: [], benchmarkAccounts: '', viralCases: '', difficulty: '高创意' } };
     case 'script':
       return { kind: 'script', input: { request, platform } };
     case 'review':
@@ -543,7 +543,7 @@ export function createAssistantTools(ctx: AssistantToolContext): AssistantTool[]
           styles: { type: 'array', items: { type: 'string' }, description: '风格' },
           benchmarkAccounts: { type: 'string', description: '对标账号（用户说了才填）' },
           viralCases: { type: 'string', description: '爆款案例（用户说了才填）' },
-          difficulty: { type: 'string', enum: ['简单易上手', '中等创意', '高难度'], description: '创意难度，默认中等创意' },
+          difficulty: { type: 'string', enum: ['简单易上手', '中等创意', '高创意'], description: '创意难度，默认高创意（每条叠加 2 个爆款元素）；中等创意、简单易上手每条 1 个' },
           elements: { type: 'array', items: { type: 'string' }, description: '页面上选的爆款元素（名字），老板说了才填' },
         },
         required: ['request'],
@@ -558,7 +558,7 @@ export function createAssistantTools(ctx: AssistantToolContext): AssistantTool[]
         const keywords = strings(input.keywords).slice(0, 3);
         const tracks = strings(input.tracks);
         const styles = strings(input.styles);
-        const difficulty = typeof input.difficulty === 'string' && input.difficulty.trim() ? input.difficulty.trim() : '中等创意';
+        const difficulty = typeof input.difficulty === 'string' && input.difficulty.trim() ? input.difficulty.trim() : '高创意';
         const platform = typeof input.platform === 'string' ? input.platform.trim() : '';
         return proposeBoard({
           kind: 'topic',

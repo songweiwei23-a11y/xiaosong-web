@@ -32,7 +32,7 @@ import { loadLatestTopicCompletion, loadPriorTopicSections } from '@/lib/topic-l
 import { continueTopicPrompt, TOPIC_BATCH_MAX } from '@/lib/topic-delivery';
 import { isTopicDirectionSource } from '@/lib/creation-continuation';
 import { DIRECTION_TOPIC_DELIVERY, directionAnglesPrompt, directionTopicContext, explicitParallelComparison, planDirectionTopics } from '@/lib/direction-topic-plan';
-import { industryKeysOf } from '@/lib/viral-elements';
+import { elementsPerTopic, industryKeysOf } from '@/lib/viral-elements';
 import { difyErrorCode, difyEventError, friendlyDifyError, isContextOverflowError } from '@/lib/dify-errors';
 import { waitForDifyMessage } from '@/lib/dify-recover';
 import { getServiceSupabase } from '@/lib/admin-auth';
@@ -265,6 +265,8 @@ export async function POST(req: NextRequest) {
       creationSettings.elements ?? textInput(body.inputs?.elements).split(/[、,，]/),
       profileIndustryKeys,
       [textInput(body.inputs?.personalRequirement), creationSettings.userIntent, creationSettings.notes].filter(Boolean).join('\n'),
+      // 创意难度：高创意每条叠加 2 个爆款元素（2026-11-21）
+      elementsPerTopic(textInput(body.inputs?.difficulty)),
     ) : null;
     // 【方案6：工作流 + 手动记忆】
     // 构建 Dify 请求体：query 在顶层，conversation_history 在 inputs

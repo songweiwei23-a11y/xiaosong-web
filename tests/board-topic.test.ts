@@ -164,7 +164,7 @@ describe('选题提示词的共用拼装', () => {
     const fromTactic = buildTopicBoardQuery({ ...input, tactic: '地域差异', routeExplicit: true }).query;
     expect(fromTactic).toContain('本轮方向参考：南北/地域差异');
     expect(fromTactic).not.toContain('方向指定的结构（不得改）');
-    expect(fromTactic).toContain('主元素名｜可拍证据与观众看点');
+    expect(fromTactic).toContain('主元素名｜哪个具体镜头能让观众看到这个看点');
     expect(fromTactic).not.toContain('南方人逛北方澡堂');
     expect(fromTactic).not.toContain('A地的做法 → B地的做法');
   });

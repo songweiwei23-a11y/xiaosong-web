@@ -7,6 +7,7 @@ import { CONTENT_ROLE_LIST } from '@/lib/content-roles';
 import type { ContentMix } from '@/lib/content-mix';
 import { reviewVerificationPrompt, combinedReviewUsage, reconcileReviewSpeechStats } from '@/lib/review-verification';
 import { topicQualitySummary } from '@/lib/topic-quality';
+import { stackedElementCount } from '@/lib/viral-elements';
 import { anchorDirectionDraft } from '@/lib/direction-topic-plan';
 import { loadDoneList } from '@/lib/work-insight-load';
 import { seasonMisstatements } from '@/lib/time-anchor';
@@ -308,6 +309,10 @@ export async function processGeneration(
           accepted: quality.accepted,
           needs_confirmation: quality.needsConfirmation,
           blocked: quality.blocked,
+          // 2026-11-21：高创意要叠加 2 个元素；只统计每条写了几个，供复盘看达成率，不改正文
+          difficulty: typeof body.inputs?.difficulty === 'string' ? body.inputs.difficulty : undefined,
+          elements_stacked: topics.filter(t => stackedElementCount(t.body) >= 2).length,
+          elements_single: topics.filter(t => stackedElementCount(t.body) === 1).length,
         },
       };
       send({

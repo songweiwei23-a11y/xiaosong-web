@@ -147,12 +147,56 @@ export function elementsFitting(ids: string[], keys: string[]): ElementFit {
 }
 
 /**
- * 创意难度 → 每条选题用几个爆款元素（2026-10-27）：容易执行 1 个、中等创意 2 个、高创意 3 个。
- * 页面按钮是「容易执行 / 中等创意 / 高创意」，助理的说法（简单易上手、高难度）也认。认不出的按中等（2 个）。
+ * 创意难度 → 每条选题叠几个爆款元素（2026-11-21 产品方重定）：
+ * 容易执行 1 个；中等创意 1 个但做足（原来「高创意」的实际效果）；高创意 2 个叠加。
+ * 原来写的是「最多 1/2/3 个」，提示词又劝「一个用好」，实际出来都是 1 个，所以高档名不副实。
+ * 页面按钮是「容易执行 / 中等创意 / 高创意」，助理的说法（简单易上手、高难度）也认。认不出的按 1 个。
  */
-const PER_TOPIC: Record<string, number> = { 容易执行: 1, 简单易上手: 1, 中等创意: 2, 高创意: 3, 高难度: 3 };
-export function elementsPerTopic(difficulty: string): number {
-  return PER_TOPIC[difficulty.trim()] ?? 2;
+const PER_TOPIC: Record<string, number> = { 容易执行: 1, 简单易上手: 1, 中等创意: 1, 高创意: 2, 高难度: 2 };
+export function elementsPerTopic(difficulty: string | undefined): number {
+  return PER_TOPIC[(difficulty ?? '').trim()] ?? 1;
+}
+
+/** 页面上三个档位各是什么意思 */
+export const DIFFICULTY_HINTS: Record<string, string> = {
+  容易执行: '每条 1 个爆款元素，好拍好落地',
+  中等创意: '每条 1 个爆款元素，标题、开头、镜头都围绕它做足',
+  高创意: '每条叠加 2 个爆款元素，在同一件事上互相放大，更抓人',
+};
+
+/**
+ * 两个元素怎样才算叠加（2026-11-21）。10-29 曾强制每条两个元素，出了「世界上最贵的衣服，贵在闲置？」
+ * 这类两个话题硬拼的标题，平价店被逼写「最贵」；这次重开叠加，标准写在这里，选题两条链路共用。
+ */
+export function elementStackRule(perTopic: number): string {
+  if (perTopic < 2) {
+    return '每条只用一个主爆款元素，但要做足：标题、开头和关键镜头都围绕它，让观众一眼看到这个看点。';
+  }
+  return [
+    '每条叠加两个爆款元素：一个主元素、一个辅元素，两个必须落在同一件事、同一个画面里互相放大。示范写法（只看叠法，不许照抄成标题）：「成本＋反差｜某样东西卖得很便宜，镜头当面算账，结果和观众以为的相反」——便宜（成本）和「以为是这样其实不是」（反差）是同一个镜头里的同一件事。',
+    '拆开后只剩一个也成立的不算叠加；两个话题拼成一个标题（如「最贵的衣服，贵在闲置？」）、只在末尾贴第二个标签，都不算。两个元素名都只能从八大爆款元素里选，成交理由（有特色、性价比、专业强等）不是爆款元素，写进成交理由一栏；地域差异、身份差异算「反差」，元素名写反差。',
+    '流量型、人设型、变现型都叠加：人设型的辅元素用来让观众更信这个人，变现型的辅元素用来放大成交理由，不能盖过卖点；流量型不讲卖点。',
+    '两个都只能用本行业适用的元素，不适用的不硬凑（比如平价店不写「最贵」）。这一条的素材实在撑不起第二个元素时，只写一个，并注明「辅元素：无，原因：……」。',
+  ].join('\n');
+}
+
+/** 选题输出里「爆款元素」一栏的写法，和 elementStackRule 配套 */
+export function elementFieldFormat(perTopic: number): string {
+  return perTopic >= 2
+    ? '「主元素名＋辅元素名｜两个元素怎样在同一个镜头里互相放大，观众会看到什么」；撑不起第二个时写「主元素名｜看点（辅元素：无，原因：……）」'
+    : '「主元素名｜哪个具体镜头能让观众看到这个看点」';
+}
+
+/** 一条选题的爆款元素一栏里写了几个八大元素（只看「｜」前面的元素名部分；统计用，不改正文） */
+export function stackedElementCount(topicBody: string): number {
+  const lines = topicBody.replace(/\*\*/g, '').split('\n')
+    .map(l => l.replace(/^\s*[-*]?\s*(?:\d️?⃣\s*)?/, '').trim());
+  const at = lines.findIndex(l => /^爆款元素\s*(?:[：:]|$)/.test(l));
+  if (at < 0) return 0;
+  // 「**1️⃣ 爆款元素**」单独一行时，内容在下一行（2026-11-21 真实输出就是这样）
+  const value = lines[at].replace(/^爆款元素\s*[：:]?\s*/, '') || lines.slice(at + 1).find(Boolean) || '';
+  const head = value.split(/[｜|]/)[0].replace(/^主(?:爆款)?元素\s*(?:是|为)?\s*[：:]?/, '');
+  return VIRAL_ELEMENTS.filter(e => head.includes(e.name.replace(/选题$/, ''))).length;
 }
 
 /**

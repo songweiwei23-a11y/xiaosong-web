@@ -175,7 +175,7 @@ export async function runTopicBoard(ctx: BoardContext, input: TopicInput): Promi
   const platform = input.platform?.trim() || '';
   const keywords = (input.keywords ?? []).map((k) => k.trim()).filter(Boolean).slice(0, 3);
   const requirement = [input.request, input.extraNote ? `【管理员返工意见】${input.extraNote}` : ''].filter(Boolean).join('\n');
-  const difficulty = input.difficulty?.trim() || '中等创意';
+  const difficulty = input.difficulty?.trim() || '高创意';
   const tracks = input.tracks ?? [];
   const styles = input.styles ?? [];
   // 页面上的爆款元素是编号，助理派活时可能给的是名字：两种都认，认不出来的丢掉
