@@ -10,7 +10,8 @@
 
 import { DIRECTION_DESIGN_RULE } from './tactic-mix';
 import { creativeCraftRules } from './creative-craft';
-import { KEPT_RULES_1021 } from './tool-first-1021';
+// 2026-11-22：三类视频的口径从 lib/content-roles 取（原来只带 tool-first-1021 的一行三句）
+import { roleView } from './content-roles';
 import { SCRIPT_FAMILIES } from './viral-elements';
 import { FOUR_ONLY_SYSTEM_NOTE, PLANNING_SEED_SLOT } from './planning-seed-slot';
 import { fourOnlyPlanningRouteRule, PLANNING_DIVERGENCE_RULE, PLANNING_ELEMENT_FIELD, PLANNING_MOTHER_FIELDS } from './script-route';
@@ -217,6 +218,8 @@ ${fields}
 ## ⚠️ 这次先别做的
 两三条，说清为什么（结合档案里的禁忌、资源和目的）。
 
+${roleView('planning')}
+
 ## 要求
 ${differ}
 - 他在想法或补充要求里写到的季节、时间点（如「秋天」）是本轮硬条件：每个方向和拍法都按它来，不许换成档案或历史里别的季节，也不许写成其他时令（比如冬天）
@@ -226,7 +229,6 @@ ${differ}
 - 方向要具体到这个账号：写这家店真的会发生的事、真的在卖的东西，不要写成放之四海皆准的套话
 - **不要替他编经历和数字**：档案里没有的人生经历、事件写成「【换成你的：……】」给个参考方向；没有的人数、金额、播放量写成 X
 - 不说"揭秘"，不用绝对化用语，不诋毁同行
-- ${KEPT_RULES_1021}
 - 大白话，不要"赋能""打造""矩阵"这类词
 ${creativeCraftRules({ intent: ex?.intent || i.customGoal, selected: ex?.content, source: i.ideas, context: i.contextBlock, userWords: [i.customGoal, i.ideas].filter(Boolean).join('\n') })}`;
 }

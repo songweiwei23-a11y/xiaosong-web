@@ -100,7 +100,8 @@ describe('源头四：选题格式和选题策划器', () => {
 
 describe('源头五、六：36 计的拍法和两地对比', () => {
   it('四大脚本链的脚本不给 36 计的结构例子（街头采访、整蛊、地域差异）', () => {
-    expect(roleBrief('流量型')).toContain('街头采访');
+    // 2026-11-22 口径统一：街头采访、整蛊、地域差异已从「流量型是什么」的结构例子里挪走（仍在 36 计清单里），非四大脚本链也不再给
+    expect(roleBrief('流量型')).not.toMatch(/街头采访：|整蛊反转：|地域差异：/);
     const four = roleBrief('流量型', undefined, { fourOnly: true });
     expect(four).not.toMatch(/街头采访：|整蛊反转：|地域差异：/);
     expect(four).toContain('只用上面定好的四大脚本结构');

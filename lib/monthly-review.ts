@@ -11,7 +11,7 @@
  * 存在 account_work_insights 同一行（insight.review / reviewHistory / reviewMemory / reviewJob），不改库表。
  * 纯函数：不碰数据库和网络（跑复盘在 lib/monthly-review-run）。
  */
-import { CONTENT_ROLE_LIST, type ContentRole } from './content-roles';
+import { BIG_TRAFFIC_STANDARD, CONTENT_ROLE_LIST, ROLE_JUDGE_ORDER, type ContentRole } from './content-roles';
 import { roleDefinitionLines } from './work-insight';
 
 export interface ReviewExperiment {
@@ -168,7 +168,9 @@ export function buildReviewPrompt(input: ReviewPromptInput): { system: string; u
     '三种视频的定义（全站统一，按它判断）：',
     ...roleDefinitionLines(),
     '',
-    '大流量的判断标准：从出发点（内容定位、用户群体、目的、人货场之一、有用有趣有共鸣之一）加爆款元素去设计选题和脚本；形式（口播、剧情、Vlog）不决定流量，策略卡不要把「换个形式」当成主要打法。',
+    // 2026-11-22 口径统一：大流量标准和判定顺序都从 lib/content-roles 取，不在这里另写
+    `大流量的判断标准：${BIG_TRAFFIC_STANDARD}。形式（口播、剧情、Vlog）不决定流量，策略卡不要把「换个形式」当成主要打法。`,
+    `给作品归类时：${ROLE_JUDGE_ORDER}。`,
     '',
     '铁律：',
     '1. 只用给你的材料。材料里没有的数字、结果、经历一律不编；推测要写明「推测」。',

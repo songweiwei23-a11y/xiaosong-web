@@ -1,7 +1,7 @@
 # 三类视频口径统一：落地方案
 
 - 日期：2026-11-22
-- 状态：方案，**还没动代码、知识库和 Dify**。等产品方点头后按阶段做。
+- 状态：产品方 2026-11-22 同意。**阶段 A（代码）已完成**，见第 9 节；知识库、Dify 还没动。
 - 基于：线上分支 `unified-generation-tasks`，提交 f0600c1。
 - 前置文档：`docs/design/big-traffic-category-standard.md`（类别标准 + 改造建议，下称《类别标准》）。
 
@@ -127,6 +127,19 @@
   - 各类的结尾动作对不对。
   - 按配比时实际条数和配比对不对得上（已有 `checkMix`）。
   - 产品方四样口吻抽查，新版不低于旧版。
+
+## 9. 阶段 A 实际做了什么（2026-11-22）
+
+和上面方案的出入：
+- 视图只做了 `planning`、`topic` 两个。`oneLine` 没做：月度复盘直接用 `BIG_TRAFFIC_STANDARD` 和 `ROLE_JUDGE_ORDER`，行业建议的三句是页面选项说明，没动。
+- `planning` 实际 881 字（方案写 600）：完整的大流量标准本身就有 380 字左右，产品方的原话不删。测试上限 900。
+- `topic` 实际 1206 字，比原来 1021 全文的 2787 字短一半多。测试上限 1300。
+- `roleBrief` 没加判定顺序：单一目的的选题和脚本已经定好了类别，流量型那份自带"不带成交理由"。流量型的 brief 反而因为挪走三条结构，从 954 字降到 878 字。
+- 审稿的 `roleInferRule('review')` 加了判定顺序，512 → 687 字。定位、起号的 `rolesGuide()` 3906 → 3981 字。
+
+改动的文件：`lib/content-roles.ts`、`lib/boards/topic-query.ts`、`lib/direction.ts`、`lib/content-plan.ts`、`lib/monthly-review.ts`、`lib/tool-first-1021.ts`（删掉 10-21 版三类视频说明）、`evals/rubrics.ts`、`tests/host-first-20261122.test.ts`（街头采访不再出现在流量型结构例子里），新增 `tests/role-single-source-20261122.test.ts`。
+
+测试：类型检查通过；全量 375 个测试文件里 5 个失败，其中 4 个改前就失败（插件包下载、次数包迁移、知识库篇数字数、拆解通知授权，和这次无关），第 5 个是 host-first 那条按新口径改了断言，改后通过。
 
 ## 8. 改代码前要确认的
 

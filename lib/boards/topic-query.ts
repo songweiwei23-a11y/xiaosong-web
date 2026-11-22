@@ -5,13 +5,14 @@ import { viralElementPrompt1021 as viralElementPrompt } from '@/lib/tool-first-1
 import { businessLines } from '@/lib/profile-summary';
 import { tacticBrief, tacticsBlockedBy } from '@/lib/growth-standards';
 import { tacticByName } from '@/lib/growth-tactics';
-import { type ContentRole } from '@/lib/content-roles';
+import { roleBrief, roleView, type ContentRole } from '@/lib/content-roles';
 import { mixPromptBlock, type ResolvedMix } from '@/lib/content-mix';
 import { taboosPromptBlock } from '@/lib/taboos';
 import { type CreativeRoute } from '@/lib/creative-routes';
 import { SCRIPT_STRUCTURE_NAMES } from '@/lib/tactic-mix';
-// 2026-10-29 回到 10-21 的「工具 + 直接创作」：三种视频说明、两套打法、36 计清单用冻结的 10-21 原文（只换进产品方后来定的三句）
-import { rolesGuide1021 as rolesGuide, roleBrief1021 as roleBrief, ROUTES_GUIDE_1021 as ROUTES_GUIDE, tacticIndex1021 as tacticIndex } from '@/lib/tool-first-1021';
+// 2026-10-29 回到 10-21 的「工具 + 直接创作」：两套打法、36 计清单、爆款元素句式用冻结的 10-21 原文。
+// 2026-11-22 产品方：三类视频是什么不再用 10-21 版，和全站统一用 lib/content-roles（roleView / roleBrief），选题其他写法不动
+import { ROUTES_GUIDE_1021 as ROUTES_GUIDE, tacticIndex1021 as tacticIndex } from '@/lib/tool-first-1021';
 import { topicSourceRules, topicDesignStandards, topicRoutePrompt, topicDesignFinalCheck, topicPreferredTactic } from '@/lib/topic-design';
 import { directionRouteCards, directionStructureRule, routeFields, FOUR_ONLY_TOPIC_RULE } from '@/lib/script-route';
 import { fourScriptOfStructure, creationSettingsBlock, resolveCreationSettings, mergeCreationSettings, normalizeCreationReasons, REVIEW_SCRIPT_TYPES, scriptTypeForLabel, isPlanningFourOnlyPolicy, type CreationSettings } from '@/lib/creation-settings';
@@ -489,11 +490,11 @@ export function buildTopicBoardQuery(input: TopicBoardInput): TopicBoardQuery {
          */
         query += `\n【这批选题的目的】流量型、人设型、变现型按配比搭配\n\n`;
         query += `${mixPromptBlock(resolvedMix, { count: topicCount })}\n\n`;
-        if (!directionSeed) query += `${rolesGuide()}\n\n`;
+        if (!directionSeed) query += `${roleView('topic', fitNames.length ? fitNames : undefined)}\n\n`;
         mixUsed = { resolved: resolvedMix, count: topicCount };
       } else {
         mixUsed = null;
-        query += `\n【这批选题的目的】全部是${topicRole}\n\n${directionSeed ? '' : roleBrief(topicRole) + '\n\n'}`;
+        query += `\n【这批选题的目的】全部是${topicRole}\n\n${directionSeed ? '' : roleBrief(topicRole, fitNames.length ? fitNames : undefined) + '\n\n'}`;
       }
       if (topicRole === '流量型') {
         // 举例从同一份数据取，别再手写——上一版写的「反差」原文里根本没有（叫「对立选题」）

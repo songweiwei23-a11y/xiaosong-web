@@ -11,10 +11,10 @@
  * 把目的、类型、方向、条数带到下一页，下一页自动选好。
  */
 import { DIRECTION_DESIGN_RULE } from './tactic-mix';
-import { CONTENT_ROLE_LIST, type ContentRole } from './content-roles';
+// 2026-11-22：三类视频的口径从 lib/content-roles 取（原来只带 tool-first-1021 的一行三句）
+import { CONTENT_ROLE_LIST, roleView, type ContentRole } from './content-roles';
 import { formatMix, mixToCounts, type ResolvedMix } from './content-mix';
 import type { Work } from './works';
-import { KEPT_RULES_1021 } from './tool-first-1021';
 import { fourOnlyPlanningRouteRule, PLANNING_DIVERGENCE_RULE, PLANNING_ELEMENT_FIELD, PLANNING_MOTHER_FIELDS, routeOptions, unverifiedPlanOutcome } from './script-route';
 import { routeCounts } from './tactic-mix';
 import { VIRAL_ELEMENTS } from './viral-elements';
@@ -295,10 +295,10 @@ ${PLANNING_ELEMENT_FIELD}
 
 ## ⚠️ 这个月先别做的
 两三条，说清为什么（结合档案里的禁忌、资源和上个月的数据）。`);
+  parts.push(roleView('planning'));
   parts.push(`## 要求
 - 排期表每一行都要写成一张方向卡，一行都不能少；每个方向只写一类内容，不要把几类合成一个方向
 - 宁可少写备选，也不要用近义改写凑数量；每张卡都要能说出和其他卡不同的人货场切点、人群时刻、写作对象或证据
-- ${KEPT_RULES_1021}
 - 方向名和内容方向写的是"一类内容"（例如「装修避坑知识」），不是一条选题（例如「买沙发前一定要问的三个问题」）
 - 内容类型给出策划参考。每个方向要能容纳多种素材和表达，让下一步逐条决定选题切口和拍法。
 - 方向要落在这个号真实在卖的品类、真实的团队和拍摄条件上；档案里没有的经营事实（价格、活动、客户故事、数据）不写成真事
