@@ -13,6 +13,7 @@
  *   node scripts/dify-kb-maintain.mjs docs [库名]                      列出文档（名称、状态、字数、分段数）
  *   node scripts/dify-kb-maintain.mjs retrieve <库名|all> "<检索词>"   检索测试，看能召回什么
  *   node scripts/dify-kb-maintain.mjs update <库名> <本地文件>         用本地文件覆盖同名文档（分段规则同上传脚本）
+ *   node scripts/dify-kb-maintain.mjs add <库名> <本地文件>            新增一篇（同名已存在就拒绝）
  *   node scripts/dify-kb-maintain.mjs disable|enable <库名> <文档名>   停用 / 恢复一篇文档
  */
 
@@ -190,6 +191,22 @@ async function cmdUpdate(name, file) {
   }
 }
 
+/** 新增一篇文档（2026-11-22）：同名文档已存在就拒绝，改用 update，免得出现两篇同名 */
+async function cmdAdd(name, file) {
+  if (!file || !fs.existsSync(file)) die('用法：add <库名> <本地文件>');
+  const ds = await datasetByName(name);
+  const stem = path.basename(file).replace(/\.[^.]+$/, '');
+  if ((await documents(ds.id)).some((d) => d.name === stem || d.name === path.basename(file))) die(`库「${ds.name}」里已经有「${stem}」，用 update`);
+  const text = fs.readFileSync(file, 'utf8');
+  const r = await api('POST', `/datasets/${ds.id}/document/create-by-text`, {
+    name: stem,
+    text,
+    indexing_technique: 'high_quality',
+    process_rule: buildProcessRule(text),
+  });
+  console.log(`已新增：${ds.name} / ${stem}（文档 ${r.document?.id}，批次 ${r.batch}），Dify 正在分段索引`);
+}
+
 async function cmdStatus(action, name, docName) {
   if (!docName) die(`用法：${action} <库名> <文档名>`);
   const ds = await datasetByName(name);
@@ -205,6 +222,7 @@ try {
   else if (cmd === 'docs') await cmdDocs(args[0]);
   else if (cmd === 'retrieve') await cmdRetrieve(args[0], args[1]);
   else if (cmd === 'update') await cmdUpdate(args[0], args[1]);
+  else if (cmd === 'add') await cmdAdd(args[0], args[1]);
   else if (cmd === 'disable' || cmd === 'enable') await cmdStatus(cmd, args[0], args[1]);
   else console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 18).join('\n'));
 } catch (e) {
