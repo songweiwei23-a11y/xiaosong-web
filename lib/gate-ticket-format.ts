@@ -4,7 +4,7 @@
  */
 
 export type TicketKind = 'invite' | 'admin';
-export type TicketStatus = 'active' | 'revoked' | 'expired' | 'full';
+export type TicketStatus = 'active' | 'scrapped' | 'revoked' | 'expired' | 'full';
 
 export const INVITE_CLAIM_DAYS = { min: 1, max: 30, default: 7 } as const;
 export const INVITE_MAX_DEVICES = { min: 1, max: 50, default: 3 } as const;
@@ -32,7 +32,7 @@ export function safeNextPath(raw: string | null | undefined): string {
 
 const CLAIM_MESSAGE: Record<string, string> = {
   not_found: '邀请链接无效，请向发给你的人确认',
-  revoked: '这张门票已经被撤销，请向发给你的人重新要一张',
+  revoked: '这张门票已经被撤销或报废，不能再用来进门。如需继续使用，请向管理员重新要一张',
   expired: '这张门票已经过了进门期限，请向发给你的人重新要一张',
   full: '这张门票可用的设备数已经用完，请向发给你的人重新要一张',
   invalid: '这张门票无效',
@@ -46,9 +46,10 @@ export function claimMessage(reason: string): string {
 
 /** 门票现在是什么状态（后台列表显示用） */
 export function ticketStatus(
-  t: { kind: TicketKind; revoked_at: string | null; claim_until: string | null; devices_used: number; max_devices: number },
+  t: { kind: TicketKind; revoked_at: string | null; scrapped_at?: string | null; claim_until: string | null; devices_used: number; max_devices: number },
   now: number = Date.now(),
 ): TicketStatus {
+  if (t.scrapped_at) return 'scrapped';
   if (t.revoked_at) return 'revoked';
   if (t.kind === 'invite' && t.claim_until && new Date(t.claim_until).getTime() <= now) return 'expired';
   if (t.devices_used >= t.max_devices) return 'full';

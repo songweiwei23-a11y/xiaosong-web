@@ -57,7 +57,7 @@ async function checkCurrentUser(): Promise<GuardResult> {
       return {
         ok: false,
         response: NextResponse.json(
-          { error: '这台设备的门票已被撤销，请联系管理员重新发门票', code: 'GATE_REVOKED' },
+          { error: '你进门用的门票已被撤销或报废，请联系管理员重新发门票', code: 'GATE_REVOKED' },
           { status: 403, headers: { 'Cache-Control': 'no-store' } },
         ),
       };

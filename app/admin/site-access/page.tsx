@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useState, useSyncExternalStore } from "react";
 import { Copy, ShieldCheck } from "lucide-react";
 import { INPUT_CLS } from "@/components/form/controls";
-import { AdminPage, AdminPanelHint, Badge, Button, Panel } from "@/components/admin/kit";
+import { AdminPage, AdminPanelHint, Badge, Button, Dialog, Panel } from "@/components/admin/kit";
 import { INVITE_CLAIM_DAYS, INVITE_MAX_DEVICES } from "@/lib/gate-ticket-format";
 
 /*
  * 首页门票（第一道）。没有门票的人连首页都看不到。
  * - 管理员：先生成自己的长期门票，用它在任何设备上直接进门；再开启拦截。
- * - 发邀请：给某个人发一张门票（邀请链接），有进门期限和设备数上限，随时可以撤销。
+ * - 发邀请：给某个人发一张门票（邀请链接），有进门期限和设备数上限。
+ * - 报废（2026-11-23）：任何门票都能报废。报废后链接作废，凭它进来的人（含已登录、用过的，管理员除外）立即被挡回门票页。
  * 门票原文只在生成的那一刻显示一次，之后列表里只有备注和状态。
  */
 
@@ -22,9 +23,21 @@ interface TicketRow {
   max_devices: number;
   devices_used: number;
   revoked_at: string | null;
-  /** 能不能撤销（2026-10-24：每张门票都有这一项） */
-  revocable: boolean;
-  status: "active" | "revoked" | "expired" | "full";
+  /** 报废时间、原因（2026-11-23） */
+  scrapped_at: string | null;
+  scrap_reason: string | null;
+  /** 凭这张门票进来过的账号数 */
+  users: number;
+  status: "active" | "scrapped" | "revoked" | "expired" | "full";
+}
+
+interface TicketUser {
+  user_id: string;
+  email: string | null;
+  first_seen_at: string | null;
+  last_seen_at: string | null;
+  admin: boolean;
+  blocked: boolean;
 }
 
 interface GateState {
@@ -42,6 +55,7 @@ interface Issued {
 
 const STATUS_TEXT: Record<TicketRow["status"], string> = {
   active: "可用",
+  scrapped: "已报废",
   revoked: "已撤销",
   expired: "已过进门期限",
   full: "设备已用完",
@@ -60,7 +74,12 @@ export default function GatePage() {
   const [label, setLabel] = useState("");
   const [claimDays, setClaimDays] = useState<number>(INVITE_CLAIM_DAYS.default);
   const [maxDevices, setMaxDevices] = useState<number>(INVITE_MAX_DEVICES.default);
-  const [revocable, setRevocable] = useState(true);
+  /** 展开看「进来的人」的门票，以及读到的名单（undefined = 读取中） */
+  const [openUsers, setOpenUsers] = useState<string | null>(null);
+  const [ticketUsers, setTicketUsers] = useState<Record<string, TicketUser[] | undefined>>({});
+  /** 正在确认报废的门票和填的原因 */
+  const [scrapping, setScrapping] = useState<TicketRow | null>(null);
+  const [scrapReason, setScrapReason] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
@@ -114,7 +133,7 @@ export default function GatePage() {
   const createInvite = async () => {
     const d = await act(
       "invite",
-      { action: "create-invite", label: label.trim(), claimDays, maxDevices, revocable },
+      { action: "create-invite", label: label.trim(), claimDays, maxDevices },
       "门票已生成，把下面的链接发给对方。",
     );
     if (d?.secret) {
@@ -133,9 +152,40 @@ export default function GatePage() {
   const setEnabled = (enabled: boolean) =>
     act("enabled", { action: "set-enabled", enabled }, enabled ? "首页拦截已开启。" : "首页拦截已关闭，所有人都能看首页。");
 
-  const revoke = (id: string, title: string) => {
-    if (!window.confirm(`撤销「${title}」？它发出去的设备约 30 秒内失效，不能再进开物。已经注册并有使用记录的账号不受影响；还没有使用记录的，会被请出门外。`)) return;
-    void act(`revoke-${id}`, { action: "revoke", id }, "门票已撤销。");
+  const loadUsers = async (id: string) => {
+    setTicketUsers((m) => ({ ...m, [id]: undefined }));
+    try {
+      const r = await fetch(`/api/admin/gate?users=${encodeURIComponent(id)}`);
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "读取失败");
+      setTicketUsers((m) => ({ ...m, [id]: d.users as TicketUser[] }));
+    } catch (e) {
+      setError((e as Error).message);
+      setTicketUsers((m) => ({ ...m, [id]: [] }));
+    }
+  };
+
+  const toggleUsers = (id: string) => {
+    if (openUsers === id) {
+      setOpenUsers(null);
+      return;
+    }
+    setOpenUsers(id);
+    void loadUsers(id);
+  };
+
+  /** 报废：先填原因（可不填），再确认。任何门票都能报废，报废后凭它进来的人（管理员除外）立即被挡回门票页 */
+  const confirmScrap = async () => {
+    const t = scrapping;
+    if (!t) return;
+    const d = (await act(`scrap-${t.id}`, { action: "scrap", id: t.id, reason: scrapReason.trim() }, "门票已报废。")) as
+      | { users?: number }
+      | null;
+    if (d) {
+      setScrapping(null);
+      setNotice(`门票已报废，${d.users ? `${d.users} 个账号` : "凭它进来的人"}已被挡在门外（管理员除外）。`);
+      if (openUsers === t.id) void loadUsers(t.id);
+    }
   };
 
   const copy = (text: string, done: string) => {
@@ -243,12 +293,8 @@ export default function GatePage() {
                 />
               </label>
             </div>
-            <label className="flex items-start gap-2 text-[12.5px] text-muted-foreground">
-              <input type="checkbox" checked={revocable} onChange={(e) => setRevocable(e.target.checked)} className="mt-0.5" />
-              <span>可撤销（默认勾选）：之后随时可以撤掉这张门票。不勾选的门票撤不掉。</span>
-            </label>
             <AdminPanelHint>
-              进门期限：门票发出后多久内能用来进门。进门后这台设备 30 天内不用再进。
+              进门期限：门票发出后多久内能用来进门。发出去的门票随时可以在下面的列表里报废：报废后凭它进来的人立即被挡回门票页。
             </AdminPanelHint>
             <Button variant="primary" onClick={() => void createInvite()} disabled={!label.trim()} busy={busy === "invite"}>
               生成邀请链接
@@ -267,7 +313,7 @@ export default function GatePage() {
                   复制
                 </Button>
               </div>
-              <AdminPanelHint>这条链接只显示这一次，关掉后就找不回来了。忘了就撤销这张门票，重新生成一张。</AdminPanelHint>
+              <AdminPanelHint>这条链接只显示这一次，关掉后就找不回来了。忘了就报废这张门票，重新生成一张。</AdminPanelHint>
             </div>
           </Panel>
         )}
@@ -290,6 +336,7 @@ export default function GatePage() {
                     <th className="py-2 pr-3 font-normal">类型</th>
                     <th className="py-2 pr-3 font-normal">状态</th>
                     <th className="py-2 pr-3 font-normal">设备</th>
+                    <th className="py-2 pr-3 font-normal">进来的人</th>
                     <th className="py-2 pr-3 font-normal">进门截止</th>
                     <th className="py-2 pr-3 font-normal">发出</th>
                     <th className="py-2 font-normal" />
@@ -297,22 +344,77 @@ export default function GatePage() {
                 </thead>
                 <tbody>
                   {state.tickets.map((t) => (
-                    <tr key={t.id} className="border-t border-border/60">
-                      <td className="py-2 pr-3">{t.label || "—"}</td>
-                      <td className="py-2 pr-3">{t.kind === "admin" ? "管理员门票" : "邀请"}</td>
-                      <td className="py-2 pr-3">{STATUS_TEXT[t.status]}</td>
-                      <td className="py-2 pr-3">{t.devices_used} / {t.max_devices}</td>
-                      <td className="py-2 pr-3">{t.kind === "admin" ? "—" : TIME(t.claim_until)}</td>
-                      <td className="py-2 pr-3">{TIME(t.created_at)}</td>
-                      <td className="py-2 text-right">
-                        {t.status === "active" && t.revocable && (
-                          <Button size="sm" onClick={() => revoke(t.id, t.label || "这张门票")} busy={busy === `revoke-${t.id}`}>
-                            撤销
-                          </Button>
-                        )}
-                        {t.status === "active" && !t.revocable && <span className="text-[12px] text-muted-foreground">不可撤销</span>}
-                      </td>
-                    </tr>
+                    <Fragment key={t.id}>
+                      <tr className="border-t border-border/60">
+                        <td className="py-2 pr-3">{t.label || "—"}</td>
+                        <td className="py-2 pr-3">{t.kind === "admin" ? "管理员门票" : "邀请"}</td>
+                        <td className="py-2 pr-3">
+                          {t.status === "scrapped" ? (
+                            <span title={t.scrap_reason ? `原因：${t.scrap_reason}` : undefined}>
+                              <Badge tone="warn">已报废</Badge>
+                              <span className="ml-1 text-[11.5px] text-muted-foreground">{TIME(t.scrapped_at)}</span>
+                            </span>
+                          ) : (
+                            STATUS_TEXT[t.status]
+                          )}
+                        </td>
+                        <td className="py-2 pr-3">{t.devices_used} / {t.max_devices}</td>
+                        <td className="py-2 pr-3">
+                          <button
+                            type="button"
+                            onClick={() => toggleUsers(t.id)}
+                            className="text-primary underline-offset-2 hover:underline"
+                            aria-expanded={openUsers === t.id}
+                          >
+                            {t.users} 人{openUsers === t.id ? "（收起）" : ""}
+                          </button>
+                        </td>
+                        <td className="py-2 pr-3">{t.kind === "admin" ? "—" : TIME(t.claim_until)}</td>
+                        <td className="py-2 pr-3">{TIME(t.created_at)}</td>
+                        <td className="py-2 text-right">
+                          {t.status !== "scrapped" && (
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => {
+                                setScrapReason("");
+                                setScrapping(t);
+                              }}
+                              busy={busy === `scrap-${t.id}`}
+                            >
+                              报废
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                      {openUsers === t.id && (
+                        <tr className="bg-muted/20">
+                          <td colSpan={8} className="px-3 py-2">
+                            {t.scrap_reason && <p className="mb-1.5 text-[12px] text-muted-foreground">报废原因：{t.scrap_reason}</p>}
+                            {ticketUsers[t.id] === undefined ? (
+                              <p className="text-[12px] text-muted-foreground">读取中…</p>
+                            ) : ticketUsers[t.id]!.length === 0 ? (
+                              <p className="text-[12px] text-muted-foreground">
+                                还没有记录到凭这张门票进来的账号（只有用这张门票进门、并在那台设备上登录过的账号才会记下）。
+                              </p>
+                            ) : (
+                              <ul className="space-y-1 text-[12px]">
+                                {ticketUsers[t.id]!.map((u) => (
+                                  <li key={u.user_id} className="flex flex-wrap items-center gap-2">
+                                    <span className="font-mono">{u.email || u.user_id}</span>
+                                    {u.admin && <Badge tone="neutral">管理员</Badge>}
+                                    {u.blocked && <Badge tone="warn">已挡在门外</Badge>}
+                                    <span className="text-muted-foreground">
+                                      首次 {TIME(u.first_seen_at)} · 最近 {TIME(u.last_seen_at)}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
@@ -320,6 +422,41 @@ export default function GatePage() {
           )}
         </Panel>
       </div>
+
+      <Dialog
+        open={!!scrapping}
+        onClose={() => setScrapping(null)}
+        title={`报废「${scrapping?.label || "这张门票"}」`}
+        busy={!!busy}
+        footer={
+          <>
+            <Button onClick={() => setScrapping(null)} disabled={!!busy}>取消</Button>
+            <Button variant="danger" onClick={() => void confirmScrap()} busy={busy === `scrap-${scrapping?.id}`}>
+              确认报废
+            </Button>
+          </>
+        }
+      >
+        <ul className="list-disc space-y-1 pl-5">
+          <li>这条门票链接立即作废，新的人不能再用它进门；</li>
+          <li>
+            {scrapping && scrapping.users > 0 ? `凭它进来过的 ${scrapping.users} 个账号` : "凭它进来的人"}
+            （包括已经登录、用过开物的）下一次打开页面就被挡回门票页，接口也会拒绝；
+          </li>
+          <li>管理员账号不受影响。</li>
+        </ul>
+        <p className="text-muted-foreground">报废不能撤回。被挡的人要继续用，只能重新发一张门票给他。</p>
+        <label className="block">
+          <span className="mb-1.5 block text-[12px] text-muted-foreground">原因（可不填，记在门票和操作日志里）</span>
+          <input
+            value={scrapReason}
+            onChange={(e) => setScrapReason(e.target.value)}
+            maxLength={200}
+            placeholder="例如：违规外传 / 泄露机密"
+            className={INPUT_CLS}
+          />
+        </label>
+      </Dialog>
     </AdminPage>
   );
 }

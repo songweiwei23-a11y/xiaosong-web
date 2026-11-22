@@ -1,6 +1,7 @@
 // 门票的可撤销（2026-10-24）：撤销后只挡没有使用记录的人；已注册并有使用记录的账号不受影响；每张门票都有「可撤销」选项。
 import { describe, expect, it } from 'vitest';
-import { accountBlockedBy, NotRevocableError, ticketRevocable } from '@/lib/gate-tickets';
+// 2026-11-23 起后台改成「报废」：不看可撤销、不看使用记录（见 gate-scrap-20261123）；这里守旧撤销拦截的规则。
+import { accountBlockedBy, ticketRevocable } from '@/lib/gate-tickets';
 
 describe('撤销后拦不拦这个账号', () => {
   it('在拦截名单里、没有使用记录：拦', () => {
@@ -34,12 +35,5 @@ describe('门票能不能撤销', () => {
     expect(ticketRevocable({})).toBe(true);
     expect(ticketRevocable(null)).toBe(true);
     expect(ticketRevocable(undefined)).toBe(true);
-  });
-
-  it('不可撤销的错误是单独的类型，接口据此返回 400 而不是 503', () => {
-    const e = new NotRevocableError('这张门票是不可撤销的，撤不掉');
-    expect(e).toBeInstanceOf(NotRevocableError);
-    expect(e).toBeInstanceOf(Error);
-    expect(e.message).toContain('不可撤销');
   });
 });

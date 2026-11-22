@@ -123,6 +123,10 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
+  // Node 运行时（2026-11-23）：和接口同一个进程、共用 lib/gate-tickets 的门票缓存。
+  // 后台报废门票时清掉这份缓存，凭这张门票进来的人下一次打开页面就被挡回门票页，不用等缓存过期。
+  // 改回 edge 会让中间件另有一份缓存，报废最多晚 30 秒生效（tests/gate-scrap-20261123 守着）。
+  runtime: 'nodejs',
   // 全站页面都要过首页拦截；/api/ 和 Next 静态资源不拦（支付回调、定时任务没有 Cookie，各自鉴权）
   matcher: ['/((?!api/|_next/static|_next/image).*)'],
 }

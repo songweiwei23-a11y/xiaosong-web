@@ -392,6 +392,11 @@ export const MIGRATION_REGISTRY: MigrationEntry[] = [
     columns: [],
   },
   {
+    file: "20261123_gate_ticket_scrap.sql",
+    tables: ["gate_ticket_users"],
+    columns: [{"table":"gate_tickets","column":"scrap_reason"},{"table":"gate_tickets","column":"scrapped_at"},{"table":"gate_tickets","column":"scrapped_by"},{"table":"gate_user_blocks","column":"hard"}],
+  },
+  {
     file: "20261123_planning_inventory_curation.sql",
     tables: [],
     columns: [{"table":"planning_inventories","column":"curation"},{"table":"planning_inventories","column":"curation_updated_at"}],
