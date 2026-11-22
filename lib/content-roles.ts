@@ -296,13 +296,19 @@ ${CONTENT_ROLE_LIST.map(block).join('\n\n')}`;
 }
 
 /** 单条内容用的精简版：给脚本、标题、开篇、分镜、审稿 */
-export function roleBrief(role: ContentRole, elementNames: string[] = VIRAL_ELEMENT_NAMES): string {
+/**
+ * fourOnly（2026-11-22）：只用四大脚本的创作链不给「形式不限：36 计……」和 36 计的结构例子——
+ * 流量型的例子里有街头采访、整蛊反转、地域差异，四大脚本链的脚本照着去采访、做两地对比。
+ */
+export function roleBrief(role: ContentRole, elementNames: string[] = VIRAL_ELEMENT_NAMES, options: { fourOnly?: boolean } = {}): string {
   const s = ROLE_SPECS[role];
   const std = role === '流量型' ? `\n- 大流量标准：${bigTrafficStandard(elementNames)}` : '';
+  const form = options.fourOnly
+    ? '- 形式：只用上面定好的四大脚本结构，配上爆款元素；由出镜人自己讲、自己演示，不用 36 计的拍法（街头采访、整蛊、两地对比等）'
+    : `- 形式：${s.scriptTypes}\n- 结构例子（挑最合适的一个）：${s.structures.join('；')}`;
   return `### 这条是${role}视频：${s.job}
 - 方向：${s.directions}
-- 形式：${s.scriptTypes}
-- 结构例子（挑最合适的一个）：${s.structures.join('；')}
+${form}
 - 结尾行动指令：${s.cta}
 - 别犯的错：${s.pitfalls}${std}`;
 }

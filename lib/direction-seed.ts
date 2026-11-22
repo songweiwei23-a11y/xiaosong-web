@@ -95,7 +95,8 @@ function directionCardSeed(text: string): string | null {
     peopleGoodsPlace && `人货场切点（不能改）：${peopleGoodsPlace}`,
     audienceMoment && `目标人群与时刻（不能改）：${audienceMoment}`,
     writingObject && `写作对象（不能改）：${writingObject}`,
-    evidence && `证据/待取材（不能改）：${evidence}`,
+    // 2026-11-22：证据栏不再锁死——方向卡里常写「待采访：街头问老板」，锁死以后选题只能照着去采访
+    evidence && `证据参考（可换；写着采访、街访、问别人的，改成出镜人自己讲、演示或实测）：${evidence}`,
     ground && `爆款地基（不能改）：${ground}`,
     dealReason && `成交理由（变现型）：${dealReason}`,
     ...['目标人群', '目标受众', '爆款元素', '成交理由'].flatMap(label => {

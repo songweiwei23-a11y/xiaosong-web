@@ -156,7 +156,8 @@ describe('组合抽样器', () => {
   it('写进提示词：方向有自由位、素材不够时说明出几个；不出现「种子」字样', () => {
     const r = samplePlanningSeeds({ ...opts, n: 4 });
     const block = renderSeedBlock(r, { task: '创作方向', requested: 12, free: 2 });
-    expect(block).toContain('方向1：主角＝');
+    expect(block).toContain('方向1：讲谁的事＝');
+    expect(block).toContain('由出镜人自己来讲，不去采访');
     expect(block).toContain('方向5到方向6：自由发挥');
     expect(block).toContain('这一批出 6 个方向（用户选了 12 个');
     expect(block).toContain('标「计划中」的只能写成计划或待拍');
@@ -257,7 +258,7 @@ describe('提示词占位：服务端换成本批出发点', () => {
   it('内容规划：每一行排期配一组素材，编号和目的对上', () => {
     const out = buildPlanningSeeds({ taskType: '内容规划', query: plan, requestId: 'r', inventory, updates: [], history: [], industryKeys: [] });
     const rows = scheduleRowsOf(plan);
-    for (const r of rows) expect(out.block).toContain(`- 方向${r.slot}（${r.role}）：主角＝`);
+    for (const r of rows) expect(out.block).toContain(`- 方向${r.slot}（${r.role}）：讲谁的事＝`);
     expect(out.info.spareSeeds.length).toBe(4);
     expect(out.info.seeds).toHaveLength(rows.length);
   });

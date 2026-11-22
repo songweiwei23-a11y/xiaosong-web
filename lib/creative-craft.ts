@@ -26,7 +26,11 @@ export function creativeFinalCheck(query: string): string {
 }
 
 /** Content-level checks shared by the continuation steps, beyond carrying topic labels. */
-export function creativeCraftRules(p: { intent?: string; selected?: string; source?: string; context?: string }): string {
+/**
+ * userWords（2026-11-22）：用户本人写的话（目的、想法、补充要求）。给了它，采访模板只看它来判断——
+ * 原来看的是 selected / source，那多半是 AI 写的方向卡或选题，里面一句「待采访：街头问老板」就把整条脚本带成采访稿。
+ */
+export function creativeCraftRules(p: { intent?: string; selected?: string; source?: string; context?: string; userWords?: string }): string {
   // The root brief is authoritative. A draft may already contain the mistake we are fixing.
   const root = p.intent?.trim() || p.context?.match(/^- 原始用户想法：([^\n]+)/m)?.[1]?.trim();
   const material = [root || p.source, p.selected].filter(Boolean).join('\n');
@@ -35,9 +39,10 @@ export function creativeCraftRules(p: { intent?: string; selected?: string; sour
   // 「问」要问的是一个人（问问老板、问一下顾客）才算：原来一个「问」字就算，「你可以先问我」「可以私信问」这类普通句子
   // 都会触发，分镜、审稿、标题里平白多一段「这条不按采访来写」（2026-11-01 整改阶段 3）
   const incidental = /(?:顺便|顺带|附带|顺手|另外|也可以|可以|还想|还会)[^，。；;\n]{0,6}(?:采访|访谈|街访|问(?:问|一下|一问|几位|两位|几个)?(?:老板|店主|商家|顾客|客人|老顾客|老客|路人|网友|同行|家长|学员))/.test(material);
+  const asked = p.userWords !== undefined ? p.userWords : material;
   const interview = !incidental
-    && !/不(?:要)?(?:做)?(?:采访|街采|街访)/.test(material)
-    && /采访|访谈|街访|问.{0,8}(?:老板|店主|商家)|(?:老板|店主).{0,8}(?:真实感受|真实反应)/.test(material);
+    && !/不(?:要)?(?:做)?(?:采访|街采|街访)/.test(asked)
+    && /采访|访谈|街访|问.{0,8}(?:老板|店主|商家)|(?:老板|店主).{0,8}(?:真实感受|真实反应)/.test(asked);
   const comparison = /前后|前.{0,12}后|对比|比较/.test(material);
   const rules = [
     '【本轮内容落实规则】',

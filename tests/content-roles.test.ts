@@ -168,7 +168,8 @@ describe('页面和兜底里不能再有旧说法', () => {
   it('脚本页：有目的选项，结尾不再一次要三个动作', () => {
     const src = readScriptBoardCode();
     expect(src).toContain('这条视频的目的');
-    expect(src).toMatch(/roleBrief\(effectiveRole\)/);
+    // 2026-11-22：四大脚本链不给 36 计的结构例子（街头采访、整蛊、地域差异）
+    expect(src).toMatch(/roleBrief\(effectiveRole, undefined, \{ fourOnly \}\)/);
     expect(src).not.toMatch(/引导互动（点赞\/评论\/关注）/);
     expect(src).not.toMatch(/dealReasonsCount/);
   });

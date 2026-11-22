@@ -43,10 +43,11 @@ import { buildPlanningSeeds, loadOrBuildInventory, loadStrategyWeights, planning
 import { fillPlanningSeedSlot, PLANNING_SEED_FALLBACK } from '@/lib/planning-seed-slot';
 import { accountUpdatesBlock, UPDATE_SCOPE_BY_TASK, type AccountUpdate } from '@/lib/account-updates';
 import { loadAccountUpdates } from '@/lib/account-updates-load';
+import { HOST_FIRST_RULE, HOST_FIRST_TASKS, userAskedInterview } from '@/lib/host-first';
 import { PROFILE_UUID } from '@/lib/profile-history';
 import { prepareWebSearch } from '@/lib/web-search-quota';
 import { difyWebStatus } from '@/lib/dify-web-status';
-import { mergeCreationSettings, creationSettingsBlock, hasExplicitCreationContext } from '@/lib/creation-settings';
+import { mergeCreationSettings, creationSettingsBlock, hasExplicitCreationContext, isPlanningFourOnlyPolicy } from '@/lib/creation-settings';
 import { directionRouteCards } from '@/lib/script-route';
 import { DEFAULT_SCRIPT_SHARE, normalizeScriptShare } from '@/lib/tactic-mix';
 import { timeAnchor } from '@/lib/time-anchor';
@@ -174,6 +175,12 @@ export async function POST(req: NextRequest) {
     // 由 Dify 工作流的 5 个知识检索节点消费（start.search_query）
     const creationSettings = mergeCreationSettings(body.creationSettings || body.historyInput?.creationSettings);
     const explicitCreation = hasExplicitCreationContext(creationSettings);
+    // 出镜人自己讲（lib/host-first，2026-11-22）：只看用户本人写的话判断要不要采访，不看 AI 写的方向卡、选题
+    const userTyped = (v: unknown) => (typeof v === 'string' ? v : '');
+    const hostFirst = HOST_FIRST_TASKS.has(body.taskType) && !userAskedInterview([
+      creationSettings.userIntent, creationSettings.notes, userTyped(body.inputs?.personalRequirement), userTyped(body.personalRequirements),
+      userTyped(body.historyInput?.customGoal), userTyped(body.historyInput?.ideas), userTyped(body.historyInput?.events), userTyped(body.historyInput?.notes),
+    ], isPlanningFourOnlyPolicy(creationSettings.routePolicy) ? undefined : creationSettings.tactic);
     const profileId = body.profileId || body.profile_id || null;
     const creativeWindow = CREATIVE_WINDOW_TASKS.has(body.taskType);
     const lane = generationLane(body.taskType);
@@ -286,6 +293,7 @@ export async function POST(req: NextRequest) {
       [textInput(body.inputs?.personalRequirement), creationSettings.userIntent, creationSettings.notes].filter(Boolean).join('\n'),
       // 创意难度：高创意每条叠加 2 个爆款元素（2026-11-21）
       elementsPerTopic(textInput(body.inputs?.difficulty)),
+      hostFirst,
     ) : null;
     // 【方案6：工作流 + 手动记忆】
     // 构建 Dify 请求体：query 在顶层，conversation_history 在 inputs
@@ -451,6 +459,8 @@ export async function POST(req: NextRequest) {
       query = fillPlanningSeedSlot(query, seeded.out?.block ?? PLANNING_SEED_FALLBACK);
       if (seeded.out) planningSeedInfo = seeded.out.info;
     }
+    // 出镜人自己讲的规则放在最后，压过前面材料（方向卡、选题）里的采访安排
+    if (hostFirst && !query.includes(HOST_FIRST_RULE)) query += '\n\n' + HOST_FIRST_RULE;
     difyRequestBody.query = query;
     difyRequestBody.inputs.query = query;
     let continuedWithSameSettings = false;
@@ -458,7 +468,8 @@ export async function POST(req: NextRequest) {
     if (topicTask && existingConversationId) {
       continuedWithSameSettings = !!requestedTopics && !!previousTopic
         && previousTopic.fingerprint === creationRequestFingerprint(body);
-      const nextQuery = topicContext ? query : continueTopicPrompt(previousTopic?.topics ?? [], requestedTopics ?? 0, continuedWithSameSettings ? undefined : query, directionSeed);
+      const continued = topicContext ? query : continueTopicPrompt(previousTopic?.topics ?? [], requestedTopics ?? 0, continuedWithSameSettings ? undefined : query, directionSeed);
+      const nextQuery = hostFirst && !continued.includes(HOST_FIRST_RULE) ? continued + '\n\n' + HOST_FIRST_RULE : continued;
       difyRequestBody.query = nextQuery;
       difyRequestBody.inputs.query = nextQuery;
     }
@@ -739,7 +750,7 @@ export async function POST(req: NextRequest) {
               userId, profileId, query, searchQuery, creationSettings, expectedCount, boundedIntent,
               boundedTask, sourceForReview, factMaterial, personaFacts, topicTask, topicPlan, topicContext,
               priorTopics, previousTopic, requestedTopics, directionSeed, generationConversationId: generationConversationId || '', creativeWindow, rawResponse,
-              ...(planningTask ? { planning: { history: planningHistory.map((h) => h.line), ...planningSeedInfo } } : {}),
+              ...(planningTask ? { planning: { history: planningHistory.map((h) => h.line), hostFirst, ...planningSeedInfo } } : {}),
               ...(videoReport ? { videoImageIds: difyImageFiles(body.imageFileIds).files!.map((f) => f.upload_file_id) } : {}),
             };
             const state: ProcessingState = { fullResponse, capturedConversationId, capturedMessageId, completionTerminal, usageMetadata, outcome, nextStep: 0 };

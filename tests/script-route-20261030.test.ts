@@ -91,7 +91,9 @@ describe('方向指定结构会锁定选题并拒绝混派', () => {
     const cards = directionRouteCards(direction);
     expect(cards).toHaveLength(1);
     expect(cards[0].route.key).toBe('four:case');
-    expect(directionStructureRule(direction)).toContain('不能自动变成「36计·街头采访」');
+    expect(directionStructureRule(direction)).toContain('不能变成「36计·街头采访」');
+    // 2026-11-22：方向里写着采访的，改成出镜人自己讲或实测
+    expect(directionStructureRule(direction)).toContain('改成出镜人自己讲或实测');
   });
 
   it('案例型选题带着采访取材时仍通过；另一派结构会被确定性拦截', () => {

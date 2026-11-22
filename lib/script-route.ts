@@ -17,6 +17,7 @@ import { splitTopicSections } from './topic-library';
 import { DEFAULT_SCRIPT_SHARE, normalizeScriptShare, routeCounts, tacticMixRule } from './tactic-mix';
 import { VIRAL_ELEMENTS } from './viral-elements';
 import { roleKindOf, textSimilarity } from './planning-roles';
+import { HOST_FIRST_EVIDENCE, plansInterview } from './host-first';
 
 export type RouteSchool = 'four' | 'tactic';
 
@@ -83,14 +84,14 @@ export function directionRouteCards(reference: string) {
 }
 
 /** 四大脚本专用链的选题、脚本、分镜：方向卡没写出可识别结构时也不能退回 36 计。 */
-export const FOUR_ONLY_TOPIC_RULE = '这批内容来自只用四大脚本的创作链：每条只用一个四大脚本结构，写成「四大脚本·结构名」（' + FOUR_SCRIPT_CHOICES.map(c => c.name).join('、') + '）。不得写36计、三十六计或任何计名；采访、观察、实测只是取证手段。';
+export const FOUR_ONLY_TOPIC_RULE = '这批内容来自只用四大脚本的创作链：每条只用一个四大脚本结构，写成「四大脚本·结构名」（' + FOUR_SCRIPT_CHOICES.map(c => c.name).join('、') + '）。不得写36计、三十六计或任何计名。内容默认由出镜人自己讲、自己演示和实测，不安排采访、街访。';
 
 export function directionStructureRule(reference: string): string {
   const cards = directionRouteCards(reference);
   if (!cards.length) return '';
   return [
     '每条选题只承接一个所选方向。「承接」先写该方向原名，「打法」一栏逐字写该方向的完整结构名；不得追加另一派结构。',
-    '表达框架与脚本推进沿用同一个结构。采访原话、现场观察、实测与追问只是取证手段，不能自动变成「36计·街头采访」或任何另一派打法。',
+    '表达框架与脚本推进沿用同一个结构。现场观察、实测只是取证手段，不能变成「36计·街头采访」或任何另一派打法；方向里写着采访的，改成出镜人自己讲或实测。',
     '各题的差异只能来自观众问题、案例、证据、动作和爆款看点。',
     ...cards.map(c => c.name + ' → ' + c.label),
   ].join('\n');
@@ -169,7 +170,7 @@ export function topicRoutesOf(markdown: string): Record<string, string> {
 }
 
 export function fourOnlyPlanningRouteRule(): string {
-  return `本链路只允许四大脚本。每张卡必须写且只写一个精确结构，写成「四大脚本·」加下列完整名称之一（含大类，例如「四大脚本·晒过程·过程展示」，不能只写「四大脚本·过程展示」）：${FOUR_SCRIPT_CHOICES.map((choice) => choice.name).join('、')}。不得写36计、三十六计、计名、裸脚本大类或第二套结构；采访、观察、实测只可作为取材动作。`;
+  return `本链路只允许四大脚本。每张卡必须写且只写一个精确结构，写成「四大脚本·」加下列完整名称之一（含大类，例如「四大脚本·晒过程·过程展示」，不能只写「四大脚本·过程展示」）：${FOUR_SCRIPT_CHOICES.map((choice) => choice.name).join('、')}。不得写36计、三十六计、计名、裸脚本大类或第二套结构；观察、实测只可作为取证动作，默认由出镜人自己讲，不安排采访、街访。`;
 }
 
 /**
@@ -193,11 +194,11 @@ export const PLANNING_DIVERGENCE_RULE = [
   '设计顺序：先盘点这个账号自己能亲自拍到的人、货（在卖的商品和服务、价格带、工艺）、场（真实发生经营和服务的地方）——只用档案、账号近况和【本批组合种子】里有的；把它们组合成不同的人货场切点，再确定目标人群在什么具体时刻会关心、这条讲给谁听、靠什么真实证据拍出来；然后配视频目的和主爆款元素；最后才为这个母题选一个最合适的四大脚本结构。',
   '结构跟着母题选，不拿结构凑差异：同一结构可以出现在多个方向，但这些方向的人货场切点、人群时刻、写作对象和证据必须实质不同。',
   '任意两个方向至少在两项上实质不同：人货场切点、目标人群与时刻、写作对象、证据来源、视频目的、主爆款元素。',
-  '人要轮换：人货场切点开头写这张卡的主角（只写一个人或一类人）。一批里主角至少用到 3 类不同角色，同一类角色（同一个人换个叫法也算同一类）最多占一半的方向；这个账号素材里的人不到 3 类时，如实少用，并在思路段说明还缺哪类人的素材，不编人凑数。档案里没写细节的人只能作为待采访、待观察的对象出现，不编他们的经历和原话。',
+  '人要轮换：人货场切点开头写这张卡的主角（只写一个人或一类人）。一批里主角至少用到 3 类不同角色，同一类角色（同一个人换个叫法也算同一类）最多占一半的方向；这个账号素材里的人不到 3 类时，如实少用，并在思路段说明还缺哪类人的素材，不编人凑数。主角是「这条讲谁的事」，不是要去采访谁：除出镜人和账号里真会出镜的人（员工、家人）以外，其他人都由出镜人讲自己真实接触过的经历，不去采访、不请他们出镜，也不编他们的经历和原话。',
   '货和场也要轮换：不要所有方向都围着同一个招牌品、同一个地方；这个账号在卖的其他品类、价格带、服务环节和真实经营场景都可以成为切点。',
   '爆款元素只从八大爆款元素里选：' + VIRAL_ELEMENTS.map(e => e.name).join('、') + '。同一个主元素最多占这批方向的四成。成交理由清单里的卖点词、36计的计名、热点和认知类说法都不是爆款元素：卖点写进成交理由，其余写进“观众为什么会停下来看”。',
   '以下都算伪差异、不算新方向：只换标题同义词；同一个问题换个地点或道具；同一组镜头贴不同爆款元素标签；只换结构名而证据和叙事推进不变；同一人货场关系分成“避坑版、故事版、老板版、体验版”。',
-  '资料不够时宁可写“待观察/待采访/待实测：要拍什么、问谁、看什么”，或少出可拍方向；不得编造人物、顾客反馈、价格、效果、经营数据或案例。',
+  '资料不够时宁可写“待实测/待整理：出镜人要拍什么、怎么做”，或少出可拍方向；不安排采访、街访，不得编造人物、顾客反馈、价格、效果、经营数据或案例。',
 ].join('\n');
 
 /**
@@ -209,10 +210,10 @@ export const PLANNING_ELEMENT_FIELD = '- **爆款元素**：开头直接写一�
 
 /** 四大脚本专用链每张方向卡必须填的母题字段；字段名与 lib/direction-seed 读取的一致。 */
 export const PLANNING_MOTHER_FIELDS = [
-  '- **人货场切点**：主角（一个人或一类人）× 什么商品或服务（货）× 在哪个场景（场），写成「人 × 货 × 场」',
+  '- **人货场切点**：这条讲谁的事（主角，一个人或一类人；由出镜人来讲，不去采访）× 什么商品或服务（货）× 在哪个场景（场），写成「人 × 货 × 场」',
   '- **目标人群与时刻**：哪类人、在什么具体时刻或处境下会想看这条',
   '- **写作对象**：这条讲给谁听、替谁说话（从这个账号的目标人群里挑一类具体的人）',
-  '- **证据/待取材**：真实可拍的证据来源；还没有的写“待观察/待采访/待实测：拍什么、问谁”',
+  '- **证据/待取材**：' + HOST_FIRST_EVIDENCE,
 ].join('\n');
 
 const MOTHER_FIELD_LABELS = ['人货场切点', '目标人群与时刻', '写作对象', '证据/待取材'] as const;
@@ -293,6 +294,8 @@ export interface PlanningCardIssue { index: number; reason: string; /** 主角�
 export interface PlanningIssueOptions {
   /** 本档案近期已出的方向（方向名｜母题摘要），和它们几乎一样的卡标成软问题 */
   history?: string[];
+  /** 出镜人自己讲（用户没要采访）：证据、内容方向里安排了采访、街访的卡标成软问题，补写成出镜人自己讲 */
+  hostFirst?: boolean;
 }
 
 /** 两张卡母题摘要的相似度到这个值就算「换了几个字的同一件事」 */
@@ -335,6 +338,8 @@ export function planningCardIssues(text: string, options: PlanningIssueOptions =
   const flagged = new Set(issues.map(i => i.index));
   const soft: PlanningCardIssue[] = [];
   const add = (list: PlanningCardIssue[]) => { for (const i of list) if (!flagged.has(i.index)) { flagged.add(i.index); soft.push(i); } };
+  if (options.hostFirst) add(cards.flatMap((card, index) => plansInterview(card)
+    ? [{ index, reason: '安排了采访、街访或去问别人；改成出镜人自己讲、自己演示或实测，讲别人的事用出镜人自己真实接触过的经历', soft: true }] : []));
   add(subjectSpreadIssues(cards));
   add(elementSpreadIssues(cards));
   const history = (options.history ?? []).filter(Boolean);

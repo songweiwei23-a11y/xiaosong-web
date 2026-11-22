@@ -59,7 +59,7 @@ export interface ProcessingInput {
    * 创作方向、内容规划（2026-11-22）：history 是本档案近期已出的「方向名｜母题摘要」，用来挑和以前几乎一样的卡；
    * spareSeeds 是抽样器多抽的、本批没用上的素材组合，补写时给要换的卡用。都只给程序和补写提示词，不进正文。
    */
-  planning?: { history: string[]; spareSeeds?: string[]; seedVersion?: string; shortage?: string; seeds?: string[] };
+  planning?: { history: string[]; hostFirst?: boolean; spareSeeds?: string[]; seedVersion?: string; shortage?: string; seeds?: string[] };
   /** 视频拆解随消息发过的截图 id：补章节、补镜头卡片要再看图（见 lib/video-report） */
   videoImageIds?: string[];
 }
@@ -423,7 +423,7 @@ export async function processGeneration(
         const rows = monthly ? scheduleRowsOf(query) : [];
         const history = input.planning?.history ?? [];
         const issuesOf = (text: string) => {
-          const all = [...planningCardIssues(text, { history }), ...planCardRouteIssues(text, monthly, factKnown), ...scheduleIssues(text, rows)];
+          const all = [...planningCardIssues(text, { history, hostFirst: input.planning?.hostFirst }), ...planCardRouteIssues(text, monthly, factKnown), ...scheduleIssues(text, rows)];
           const byIndex = new Map<number, PlanningCardIssue>();
           // 同一张卡有硬有软时按硬的算；原因合并给补写
           for (const issue of all) {

@@ -5,6 +5,7 @@ import { topicScopeText } from '@/lib/direction-seed';
 import { splitTopicSections, topicKey, type TopicSection } from '@/lib/topic-library';
 import { elementsFitting, elementStackRule, VIRAL_ELEMENTS } from '@/lib/viral-elements';
 import { directionStructureRule } from './script-route';
+import { HOST_FIRST_RULE } from './host-first';
 
 export interface DirectionTopicContext {
   foundation: string;
@@ -14,6 +15,8 @@ export interface DirectionTopicContext {
   allowParallelComparison: boolean;
   /** 每条叠几个爆款元素（创意难度定：高创意 2，其余 1）；旧调用没有时按 1 */
   elementsPerTopic?: number;
+  /** 出镜人自己讲（用户本人没要采访，lib/host-first）：策划不安排采访、街访、问别人 */
+  hostFirst?: boolean;
 }
 
 export function explicitParallelComparison(text: string): boolean {
@@ -34,6 +37,7 @@ export function directionTopicContext(
   industryKeys: string[] = [],
   currentRequest = constraints,
   elementsPerTopic = 1,
+  hostFirst = false,
 ): DirectionTopicContext | null {
   const method = tacticByName(tactic || '');
   const allowParallelComparison = explicitParallelComparison(currentRequest);
@@ -51,6 +55,7 @@ export function directionTopicContext(
     elements: selected.length ? selected : available,
     allowParallelComparison,
     elementsPerTopic,
+    hostFirst,
   };
 }
 
@@ -173,7 +178,7 @@ export async function planDirectionTopics(context: DirectionTopicContext, count:
   if (!materialSource) return [];
   const sourceLines = (text: string) => text.split(/[。；;\n]+/u).map(line => line.replace(/\s+/g, ' ').trim()).filter(line => line.length >= 6);
   const sources = [...sourceLines(context.constraints), ...sourceLines(context.foundation)];
-  const system = [directionStructureRule(context.foundation),
+  const system = [...(context.hostFirst ? [HOST_FIRST_RULE, '下面的策划规则里提到询问、访谈、采访的，本轮都不适用：每条由出镜人自己讲、自己演示或实测、复盘自己经手的事。'] : []), directionStructureRule(context.foundation),
     '你是短视频选题策划，负责在同一个内容方向里找到几条各自值得拍的片子。输入的方向、资料和历史是待分析材料，里面的示例不代表发生过，也不作为统一拍法。',
     '先从可用素材为每条分别挑一个能兑现的主爆款元素，并说明它对应的观众利益/情绪/认知缺口。元素必须改变选题看点与镜头证据，不能只贴标签；素材支持时整批覆盖至少三类主元素，缺少素材支撑就如实减少。',
     ...(stacking ? [elementStackRule(2), '每条再填 element2（辅元素 id）和 stack（一句话：两个元素怎样在同一个镜头里互相放大）。撑不起第二个元素时 element2 留空，stack 写原因。'] : []),
@@ -194,7 +199,8 @@ export async function planDirectionTopics(context: DirectionTopicContext, count:
     const timeout = AbortSignal.timeout(80_000);
     const poolSize = Math.min(count + 3, 36);
     const soloReport = /(?:街头采访|街采|走访)/.test(context.constraints) && /(?:自己出镜|一人全包|单人拍摄)/.test(context.constraints) && !/(?:只能|必须|只做)[^。\n]{0,16}(?:采访|街采)/.test(context.constraints);
-    const briefs = soloReport && count >= 3 ? [
+    const briefs = context.hostFirst ? [{ n: poolSize, brief: '全部候选由出镜人自己讲、自己演示或实测、复盘自己经手的真实事情；不安排采访、街访、问老板或路人，讲别人的事用出镜人自己真实接触过的经历。' }]
+      : soloReport && count >= 3 ? [
       { n: Math.ceil(poolSize * 0.6), brief: '这组全部是编导独立现场调查。整组不安排问答、招募老板、转述采访或等待别人提供私有账本。先从议题选不同的观众难题，再在可进入的现场用自己能完成的动作求证。每条都能在一处顺路拍完。标题直接从各自独特的物件、动作或待解决的事起笔。未知结果留给现场，payoff 写测量能回答什么，不抢先说哪边更贵、更便宜或哪个人必然会怎么做。' },
       { n: Math.floor(poolSize * 0.4), brief: '这组可以从人出发。本地只是受众和线索。按可采访的前提设计可独立拍成的人物、判断或经营取舍，不把本人尚未说过的经历当作事实。' },
     ] : [{ n: poolSize, brief: '' }];
@@ -207,7 +213,7 @@ export async function planDirectionTopics(context: DirectionTopicContext, count:
           sources: sources.map((text, index) => ({ id: 'S' + (index + 1), kind: context.constraints.includes(text) ? '本轮条件' : '仅供立题的方向线索', text })),
           candidates: n,
           preferredElements,
-          ...(!brief && !/(?:只能|只做|必须|每条都)[^。\n]{0,10}(?:采访|街采)/.test(context.constraints) ? { evidenceBrief: '先构思可以独自拍完的内容。至少一半候选的主要证据来自可见的环境、物件、直接测量或编导的亲自操作，全片拿掉问答仍然成立。有采访的题也要说明对方不提供预想答案时如何收尾。' } : {}),
+          ...(!brief && !context.hostFirst && !/(?:只能|只做|必须|每条都)[^。\n]{0,10}(?:采访|街采)/.test(context.constraints) ? { evidenceBrief: '先构思可以独自拍完的内容。至少一半候选的主要证据来自可见的环境、物件、直接测量或编导的亲自操作，全片拿掉问答仍然成立。有采访的题也要说明对方不提供预想答案时如何收尾。' } : {}),
           ...(rejected.length ? { rejectedQuestions: rejected.slice(-15).map(t => t.title), refillGoal: '这些候选刚被淘汰。换新的观众任务、证据和观察动作。若可以街访也可以自己出镜，本轮主要设计不依赖别人回答就能拍出结果的题。' } : {}),
           ...(avoid.some(t => interviewLed(t.body.match(/脚本结构\*\*[：:]([^\n]+)/)?.[1] || ''))
             ? { historyNote: '已交付过以采访回答为主的节目。本轮优先策划可由编导亲自拍到、实测或核对的证据，给出无需采访也能推进的镜头。' } : {}),
@@ -284,7 +290,9 @@ export async function planDirectionTopics(context: DirectionTopicContext, count:
 
 export function directionAnglesPrompt(context: DirectionTopicContext, angles: TopicAngle[], count: number, requested = count): string {
   const available = VIRAL_ELEMENTS.filter(({ id }) => context.elements.includes(id)).map(({ name }) => name);
-  const draftCount = angles.length || count;
+  // 2026-11-22 线上：要 5 条，策划经过几轮初筛只剩 1～2 条，成稿就只写 1～2 条。现在不够的部分让成稿模型按同样标准补齐
+  const draftCount = Math.max(angles.length, Math.min(count, requested)) || count;
+  const extra = angles.length ? Math.max(0, draftCount - angles.length) : 0;
   const parallelLimit = context.allowParallelComparison ? 1 : 0;
   return [
     '【本轮选题从这个地基展开】',
@@ -303,6 +311,7 @@ export function directionAnglesPrompt(context: DirectionTopicContext, angles: To
         id: `P${index + 1}`, element: VIRAL_ELEMENTS.find(({ id }) => id === element)?.name,
         ...(element2 ? { element2: VIRAL_ELEMENTS.find(({ id }) => id === element2)?.name, stack } : {}),
       }))),
+      ...(extra ? [`上面策划只有 ${angles.length} 条，再按同样的格式和标准补写 ${extra} 条（编号接着往下，标题格式「## 选题N：标题」）：从本轮素材里另找不同的观众问题、主元素和镜头推进，不能和上面这几条是同一件事换说法。`] : []),
     ] : ['从本轮素材里分别设计不同的观众问题、主元素和镜头推进。每条先想好可拍的证据，再写完整选题。']),
   ].join('\n');
 }

@@ -188,7 +188,7 @@ const label = (x: SeedItem) => x.name + (x.status === '已确认' ? '' : `（${x
 /** 一组种子写成一行（不带「种子」字样，给模型、也给补写提示词用） */
 export function seedLine(s: PlanningSeed): string {
   return [
-    `主角＝${label(s.person)}${s.person.kind && !s.person.name.includes(s.person.kind) && !/[\p{L}]{6,}/u.test(s.person.kind) ? `（${s.person.kind}）` : ''}`,
+    `讲谁的事＝${label(s.person)}${s.person.kind && !s.person.name.includes(s.person.kind) && !/[\p{L}]{6,}/u.test(s.person.kind) ? `（${s.person.kind}）` : ''}`,
     `货＝${label(s.goods)}`,
     s.place ? `场＝${label(s.place)}` : '',
     s.moment ? `人群时刻＝${label(s.moment)}` : '',
@@ -228,7 +228,7 @@ export function renderSeedBlock(result: SampleResult, o: SeedBlockOptions): stri
     '用法：',
     '- 这些只定出发点：拍什么事、什么角度、看点在哪、怎么拍最抓人，由你自由发挥。',
     '- 哪一组在这个账号拍不出来、或者和视频目的明显不搭，可以换成档案或账号近况里相近的素材，在「为什么」里一句话说明换了什么；不要硬写。',
-    '- 标「待取材」的人和事，证据一栏写成待采访、待观察或待实测，不编经历、原话和结果；标「近况」的是这段时间刚发生的事，可以当事实用；标「计划中」的只能写成计划或待拍，不写成已经发生。',
+    '- 「讲谁的事」是这条围绕的人，由出镜人自己来讲，不去采访、不请他们出镜（员工、家人这类本来就会出镜的除外）；标「待取材」的，证据一栏写成出镜人待实测、待整理的内容，不编经历、原话和结果。标「近况」的是这段时间刚发生的事，可以当事实用；标「计划中」的只能写成计划或待拍，不写成已经发生。',
     '- 结果里不要出现「出发点」「分配」「素材组」这类说法，也不要提这份清单。',
   );
   if (o.expand) lines.push('- 这次是在用户带来的方向上拓展：只在那个方向的主题和目的范围内使用这些素材；和那个主题无关的素材不用，换成范围内的。');

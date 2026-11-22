@@ -112,7 +112,7 @@ describe('选题提示词的共用拼装', () => {
     const lockedSource = `${material}\n\n${reference}`;
     const { query } = buildTopicBoardQuery(baseInput({ sourceReference: lockedSource, sourceFrom: incoming.from, incomingSetup: incoming }));
     expect(query).toContain('理发前先看哪一步 → 四大脚本·教知识·案例型');
-    expect(query).toContain('不能自动变成「36计·街头采访」');
+    expect(query).toContain('不能变成「36计·街头采访」');
     expect(query).toContain('逐字填写所承接方向的完整结构名');
     expect(query).not.toContain('整批无须统一打法或凑两套配比');
   });

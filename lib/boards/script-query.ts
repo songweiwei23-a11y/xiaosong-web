@@ -416,7 +416,7 @@ ${getRelevantExample(scriptType, durationForCalc, scriptStructure)}
         ? `
 ## 🎬 只用四大脚本（这条来自只用四大脚本的创作链）
 
-从这些结构里挑一个最贴合本条素材的：${SCRIPT_STRUCTURE_NAMES.join('、')}。策略卡第一条写：**用的脚本：四大脚本·具体结构名**。不得使用 36 计或任何计名；采访、观察、实测只是取证手段。
+从这些结构里挑一个最贴合本条素材的：${SCRIPT_STRUCTURE_NAMES.join('、')}。策略卡第一条写：**用的脚本：四大脚本·具体结构名**。不得使用 36 计或任何计名；观察、实测只是取证手段，默认由出镜人自己讲，不安排采访、街访。
 `
         : tactic === AUTO_TACTIC
         ? (fourPick
@@ -460,7 +460,7 @@ ${tacticText}
       const roleSection = `
 ## 🎯 这条视频的目的：${effectiveRole}
 
-${roleBrief(effectiveRole)}
+${roleBrief(effectiveRole, undefined, { fourOnly })}
 
 **硬要求**：
 1. 按用户明确目的执行；混合目的按原要求保留，不为分类擅自删掉其中一个，也不新增营销目标

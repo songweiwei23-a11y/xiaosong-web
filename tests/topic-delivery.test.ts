@@ -82,7 +82,9 @@ describe('选题交付前查重', () => {
   it('成稿只能扩写入选的策划，擅自补写的内容不能绕过取材核对', async () => {
     const ctx = directionTopicContext('修书工作室', undefined, '仅有一本旧书、一把尺和一张步骤卡')!;
     const plan = { title: '看旧书的装线', element: 'nostalgia', material: '旧书', question: '这本书怎么装线', shoot: '镜头跟着装线走', payoff: '看清实际装线' };
-    expect(directionAnglesPrompt(ctx, [plan], 5)).toContain('本轮写 1 条');
+    // 2026-11-22：策划不够时成稿按要求的条数补齐（线上要 5 条只出 1～2 条）；补写的仍要经过下面的取材核对
+    expect(directionAnglesPrompt(ctx, [plan], 5)).toContain('本轮写 5 条');
+    expect(directionAnglesPrompt(ctx, [plan], 5)).toContain('再按同样的格式和标准补写 4 条');
     const draft = anchorDirectionDraft(batch(topic('【P1】看旧书的装线', '**视频目的**：了解装线'), topic('【补】用尺看裂口', '**爆款元素**：成本｜测量裂口'), topic('【补】怎么按步骤卡检查', '**爆款元素**：人群｜翻步骤卡。\n**执行要点**：顾客全都欢呼。')), [plan]);
     vi.mocked(callAssistantLlm).mockImplementation(async (_cfg, req) => {
       if (req.system.includes('事实审核')) {

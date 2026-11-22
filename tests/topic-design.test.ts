@@ -84,7 +84,9 @@ describe('选题从方向落地：保留核心行动而不是强求猎奇', () =
     expect(page).toContain('topicDesignStandards({ source: sourceReference');
     expect(page).toContain('setRouteExplicit(true)');
     expect(page).toContain('取材与内容推进');
-    expect(page).toContain('不写示范答案');
+    // 2026-11-22：默认出镜人自己讲，选题格式不再写受访者回答（lib/host-first）
+    expect(page).toContain('不编别人的话');
+    expect(page).not.toContain('采访稿要给可直接问出口的问题');
     expect(page).not.toContain('每段最多10字');
     expect(page).not.toContain('每项最多10字');
     expect(page).not.toContain('第1秒：[开场文案');

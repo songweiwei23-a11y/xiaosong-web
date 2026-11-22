@@ -228,5 +228,5 @@ ${differ}
 - 不说"揭秘"，不用绝对化用语，不诋毁同行
 - ${KEPT_RULES_1021}
 - 大白话，不要"赋能""打造""矩阵"这类词
-${creativeCraftRules({ intent: ex?.intent || i.customGoal, selected: ex?.content, source: i.ideas, context: i.contextBlock })}`;
+${creativeCraftRules({ intent: ex?.intent || i.customGoal, selected: ex?.content, source: i.ideas, context: i.contextBlock, userWords: [i.customGoal, i.ideas].filter(Boolean).join('\n') })}`;
 }
