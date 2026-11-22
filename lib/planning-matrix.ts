@@ -9,7 +9,8 @@
  */
 import { roleKindOf } from './planning-roles';
 
-export type SeedStatus = '已确认' | '待取材' | '近况' | '计划中';
+/** 编导确认：编导在素材库里加的、改过的条目（2026-11-22），抽样时和「已确认」一样用 */
+export type SeedStatus = '已确认' | '待取材' | '近况' | '计划中' | '编导确认';
 
 export interface SeedItem {
   name: string;
@@ -59,11 +60,19 @@ export interface SampleOptions {
   spare?: number;
 }
 
+/** 一条素材缺口：缺哪一类、缺什么、补上能多出什么（素材库面板直接显示） */
+export interface SeedGap {
+  group: 'people' | 'goods' | 'places' | 'moments' | 'total';
+  need: string;
+  gain: string;
+}
+
 export interface SampleResult {
   seeds: PlanningSeed[];
   spare: PlanningSeed[];
-  /** 素材不够时的说明（给模型转告用户：还缺什么素材） */
+  /** 素材不够时的说明（给模型转告用户：还缺什么素材），由 gaps 拼成 */
   shortage: string;
+  gaps: SeedGap[];
 }
 
 /** 覆盖上限：同一类主角、同一个主元素、同一件货、同一个场、同一个人群时刻在一批里最多占几成 */
@@ -113,17 +122,18 @@ export function samplePlanningSeeds(o: SampleOptions): SampleResult {
   const { people, goods, places, moments } = o.inventory;
   const elements = o.elements.length ? o.elements : ['成本', '反差', '人群'];
   const history = o.history ?? [];
-  const notes: string[] = [];
+  const gaps: SeedGap[] = [];
   const personKinds = new Set(people.map(p => p.kind));
-  if (!people.length) notes.push('档案里没有可以出镜或可以拍到的具体的人（出镜人、员工、顾客都没写）');
-  else if (personKinds.size < 3) notes.push(`档案里能拍到的人只有${[...personKinds].join('、')}这${personKinds.size}类；补充员工、熟客、供货方等真实接触的人，能多出不同主角的方向`);
-  if (!goods.length) notes.push('档案里没写具体在卖的商品或服务');
-  else if (goods.length < 3) notes.push('档案里具体在卖的商品或服务只有' + goods.map(g => g.name).join('、') + '；补充其他品类、价格带或服务环节，能多出不同的切点');
-  if (!moments.length) notes.push('档案里没写目标客人的具体顾虑、需求或常问的问题');
+  if (!people.length) gaps.push({ group: 'people', need: '档案里没有可以出镜或可以拍到的具体的人（出镜人、员工、顾客都没写）', gain: '补上出镜人和常接触的员工、熟客，才能按不同的人分出方向' });
+  else if (personKinds.size < 3) gaps.push({ group: 'people', need: `档案里能拍到的人只有${[...personKinds].join('、')}这${personKinds.size}类`, gain: '补充员工、熟客、供货方等真实接触的人，能多出不同主角的方向' });
+  if (!goods.length) gaps.push({ group: 'goods', need: '档案里没写具体在卖的商品或服务', gain: '补上主营、招牌和价格带，方向才有具体的货可讲' });
+  else if (goods.length < 3) gaps.push({ group: 'goods', need: '档案里具体在卖的商品或服务只有' + goods.map(g => g.name).join('、'), gain: '补充其他品类、价格带或服务环节，能多出不同的切点' });
+  if (!places.length) gaps.push({ group: 'places', need: '档案里没写在哪儿经营、在哪儿服务', gain: '补上门店、后厨、上门现场这类真实场景，能多出换个场景拍的方向' });
+  if (!moments.length) gaps.push({ group: 'moments', need: '档案里没写目标客人的具体顾虑、需求或常问的问题', gain: '补上客人常问、担心、想要的事，能多出从客人那一刻切进去的方向' });
   // 素材能撑起的组数：人类别 × 货 × 场（至少 1）× 人群时刻（至少 1），再按覆盖上限折算；最少给 3 组
   const roomy = Math.max(3, Math.min(o.n, Math.max(1, personKinds.size) * Math.max(1, goods.length) * Math.max(1, Math.min(places.length, 3)) * Math.max(1, Math.min(moments.length, 3))));
   const n = Math.min(o.n, people.length && goods.length ? roomy : 3);
-  if (n < o.n && people.length && goods.length) notes.push(`按现有素材，这一批能拍出明显不同的方向大约 ${n} 个`);
+  if (n < o.n && people.length && goods.length) gaps.push({ group: 'total', need: `按现有素材，这一批能拍出明显不同的方向大约 ${n} 个`, gain: '' });
 
   const used = { kind: new Map<string, number>(), element: new Map<string, number>(), goods: new Map<string, number>(), place: new Map<string, number>(), moment: new Map<string, number>(), pending: 0, combo: new Set<string>() };
   const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
@@ -180,10 +190,10 @@ export function samplePlanningSeeds(o: SampleOptions): SampleResult {
     const s = draw(0, undefined, n + (o.spare ?? 0));
     if (s) spare.push(s);
   }
-  return { seeds, spare, shortage: notes.join('；') };
+  return { seeds, spare, shortage: gaps.map(g => g.need + (g.gain ? '；' + g.gain : '')).join('；'), gaps };
 }
 
-const label = (x: SeedItem) => x.name + (x.status === '已确认' ? '' : `（${x.status}）`);
+const label = (x: SeedItem) => x.name + (x.status === '已确认' || x.status === '编导确认' ? '' : `（${x.status}）`);
 
 /** 一组种子写成一行（不带「种子」字样，给模型、也给补写提示词用） */
 export function seedLine(s: PlanningSeed): string {

@@ -177,7 +177,7 @@ export function readInventory(v: unknown): PlanningInventory | null {
   const o = v as Record<string, unknown>;
   const list = (x: unknown): SeedItem[] => (Array.isArray(x) ? x : []).flatMap((i) => {
     const r = i as Record<string, unknown>;
-    return r && typeof r.name === 'string' && typeof r.kind === 'string' && ['已确认', '待取材', '近况', '计划中'].includes(String(r.status))
+    return r && typeof r.name === 'string' && typeof r.kind === 'string' && ['已确认', '待取材', '近况', '计划中', '编导确认'].includes(String(r.status))
       ? [{ name: r.name, kind: r.kind, status: r.status as SeedStatus }] : [];
   });
   return { people: list(o.people), goods: list(o.goods), places: list(o.places), moments: list(o.moments) };

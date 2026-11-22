@@ -440,15 +440,15 @@ export async function POST(req: NextRequest) {
       const seeded = await traced('planning_seed', async () => {
         try {
           const db = getServiceSupabase();
-          const inventory = pid && profileFull && planningSeedEnabled()
-            ? (await loadOrBuildInventory(db, guard.userId!, pid, profileFull, async (prompt) => {
+          const loaded = pid && profileFull && planningSeedEnabled()
+            ? await loadOrBuildInventory(db, guard.userId!, pid, profileFull, async (prompt) => {
               const r = await askDify(prompt, guard.userId!, '', { signal: AbortSignal.timeout(45_000) }).catch(() => null);
               return r && r.ok ? r.text : null;
-            })).inventory
+            })
             : null;
           const out = buildPlanningSeeds({
             taskType: body.taskType, query, count: Number(body.historyInput?.count ?? body.inputs?.count) || undefined,
-            requestId: String(body.requestId || reservation?.requestId || Date.now()), inventory, updates: accountUpdates,
+            requestId: String(body.requestId || reservation?.requestId || Date.now()), inventory: loaded?.inventory ?? null, curation: loaded?.curation, updates: accountUpdates,
             history: planningHistory, industryKeys: profileIndustryKeys, weights: pid ? await loadStrategyWeights(db, guard.userId!, pid) : undefined,
           });
           return { ok: true, out };
