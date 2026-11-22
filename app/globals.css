@@ -166,7 +166,8 @@
 
     /* 深色玻璃：暗底 + 半透明亮面才有透光感。各配色的玻璃参数在 palettes.css，这里是紫霞 */
     --glass-bg: 249 35% 14%;
-    --glass-opacity: 0.5;
+    /* 2026-11-23 阶段 1：卡片照设计稿提到 0.72（半透明紫卡），比 0.5 更像「卡片」，光晕仍能透一点 */
+    --glass-opacity: 0.72;
     --glass-blur: 26px;
     /* 卡片也开模糊。原先卡片是「伪玻璃」——半透明但不模糊，
        背后的东西原样透出来，看着是浑浊而不是磨砂。
@@ -412,6 +413,61 @@
   /* 页头右侧的次要按钮（如「填入示例」）原本按浅底写成 text-primary，放进横幅后统一改白字 */
   .hero-surface .hero-action :is(a, button) {
     color: #fff;
+  }
+
+  /*
+   * 文档卡（components/kit 的 DocCard，2026-11-23 阶段 1）：给模型写的 Markdown 结果统一样子。
+   * 小节标题前自动加紫色编号方块（CSS 计数器，不改原文）：有二级标题就给二级标题编号，
+   * 只有三级标题时给三级标题编号——模型两种写法都有，嵌套时不会出现 1.1 这种乱号。
+   * 引用块是淡紫底，用来放开头钩子、金句这类要突出的一句话。
+   */
+  .kw-doc {
+    font-size: 14px;
+    line-height: 1.8;
+    counter-reset: kwsec;
+  }
+  .kw-doc h2,
+  .kw-doc h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 14px 0 6px;
+    font-size: 15px;
+    font-weight: 650;
+    color: hsl(var(--foreground));
+  }
+  .kw-doc h2,
+  .kw-doc:not(:has(h2)) h3 {
+    counter-increment: kwsec;
+  }
+  .kw-doc h2::before,
+  .kw-doc:not(:has(h2)) h3::before {
+    content: counter(kwsec);
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 21px;
+    height: 21px;
+    border-radius: 7px;
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .kw-doc blockquote {
+    margin: 6px 0;
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 12px;
+    background: hsl(var(--primary) / 0.12);
+    font-style: normal;
+    font-weight: 600;
+    color: hsl(var(--foreground));
+  }
+  .kw-doc blockquote p::before,
+  .kw-doc blockquote p::after {
+    content: none;
   }
 
   /*
