@@ -1,4 +1,6 @@
 "use client";
+import { TitleCards } from "@/components/results/ResultCards";
+import { parseTitleCards } from "@/lib/result-cards";
 import { useGenerationTask } from '@/hooks/useGenerationTask';
 import { GenerationTaskNotice } from '@/components/workspace/GenerationTaskNotice';
 import type { HandoffPayload } from '@/lib/handoff';
@@ -463,6 +465,8 @@ export default function TitlePage() {
         />
       ) : (
         <ResultPanel
+          // 标题卡（设计稿 P0Title）：拆得出来就一条一张卡、可勾选带走，拆不出照旧文档卡
+          renderBody={(view, ctx) => (parseTitleCards(view) ? <TitleCards view={view} context={ctx} /> : null)}
           result={result}
           isGenerating={isGenerating}
           finishing={finishing}

@@ -1,4 +1,6 @@
 "use client";
+import { ShotTable } from "@/components/results/ResultCards";
+import { parseShotTable } from "@/lib/result-cards";
 import { useGenerationTask } from '@/hooks/useGenerationTask';
 import { GenerationTaskNotice } from '@/components/workspace/GenerationTaskNotice';
 import type { HandoffPayload } from '@/lib/handoff';
@@ -520,6 +522,8 @@ ${CONTENT_TYPES.map((t) => `- ${t.value}：${t.label}，${t.desc}`).join("\n")}
         />
       ) : (
         <ResultPanel
+          // 分镜表（设计稿 P0Storyboard）：拆得出镜头表就排成表格卡，拆不出照旧文档卡
+          renderBody={(view) => (parseShotTable(view) ? <ShotTable view={view} /> : null)}
           result={result}
           isGenerating={isGenerating}
           finishing={finishing}

@@ -1,5 +1,7 @@
 "use client";
 
+import { DirectionCards } from "@/components/results/ResultCards";
+import { parseDirectionCards } from "@/lib/result-cards";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Compass, Loader2 } from "lucide-react";
@@ -296,6 +298,8 @@ export default function DirectionPage() {
       }
     >
       <ResultPanel
+        // 方向卡（设计稿 P0Direction）：拆得出来就一条一张卡、可勾选带走，拆不出照旧文档卡
+        renderBody={(view, ctx) => (parseDirectionCards(view) ? <DirectionCards view={view} context={ctx} /> : null)}
         result={result}
         isGenerating={running}
         finishing={finishing}

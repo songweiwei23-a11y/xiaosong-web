@@ -144,7 +144,7 @@ export function CreationLinks({ body, context, heading = '继续创作 · 内容
         <Star className={`h-3.5 w-3.5 ${fav === 'done' ? 'fill-current' : ''}`} />{favLabel}
       </button>}
     </div>
-    {selectable && sharedPicks && <p className="mb-3 text-[12px] text-muted-foreground">在上面的选题卡里勾了 <span className="font-medium text-foreground">{picked.size}/{parts.items.length}</span> 条：{allPicked ? "整份带过去" : `只带勾中的 ${picked.size} 条`}，再点下面的板块</p>}
+    {selectable && sharedPicks && <p className="mb-3 text-[12px] text-muted-foreground">在上面的卡片里勾了 <span className="font-medium text-foreground">{picked.size}/{parts.items.length}</span> 条：{allPicked ? "整份带过去" : `只带勾中的 ${picked.size} 条`}，再点下面的板块</p>}
     {selectable && !sharedPicks && !pickOpen && <button type="button" onClick={() => setPickOpen(true)} className="mb-3 flex items-center gap-1 text-[12px] text-primary">这份结果里有 {parts.items.length} 条，只带其中几条？<ChevronDown className="h-3.5 w-3.5" /></button>}
     {selectable && !sharedPicks && pickOpen && <div className="mb-3">
       <div className="mb-2 flex items-center justify-between gap-2">

@@ -104,7 +104,7 @@ export function ResultPanel({
    * 把正文排成卡片（2026-11-23 界面还原阶段 4：选题页传选题卡）。返回 null 表示这份拆不出来，照旧显示 Markdown；
    * 生成中一律显示 Markdown（边写边看），写完才换成卡片。标题行有「看原文」可切回 Markdown。
    */
-  renderBody?: (view: string) => React.ReactNode | null;
+  renderBody?: (view: string, context?: CreationContext) => React.ReactNode | null;
   result: string;
   isGenerating: boolean;
   /**
@@ -292,7 +292,7 @@ export function ResultPanel({
   }
 
   // 结果卡（选题卡等）：写完了、拆得出来才用；用户点了「看原文」就退回 Markdown
-  const cardsNode = renderBody && !pending && body ? renderBody(view) : null;
+  const cardsNode = renderBody && !pending && body ? renderBody(view, flowContext) : null;
   const showCards = !!cardsNode && !rawView;
 
   return (
