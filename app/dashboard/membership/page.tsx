@@ -173,16 +173,15 @@ export default function MembershipPage() {
           return (
             <div
               key={plan.id}
-              className={`relative rounded-2xl border-2 p-4 sm:p-6 transition-all hover:shadow-xl ${
-                plan.popular
-                  ? "border-accent/50 shadow-lg scale-105"
-                  : "border-border hover:border-primary/30"
-              } ${currentPlan === plan.id ? "ring-4 ring-primary" : ""}`}
+              // 2026-11-23 界面还原阶段 7（设计稿 PageMembership）：推荐那张整张横幅渐变、上浮一点；其他是白卡片
+              className={`relative flex flex-col rounded-[20px] p-5 transition-all sm:p-6 ${
+                plan.popular ? "hero-surface text-white lg:-translate-y-2" : "glass-panel hover:border-primary/30"
+              } ${currentPlan === plan.id ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : ""}`}
             >
               {/* 推荐标签 */}
               {plan.popular && (
                 <div className="absolute -top-4 left-1/2 -translate-x-1/2">
-                  <span className="brand-gradient text-white px-4 py-1 rounded-full text-sm font-medium">
+                  <span className="rounded-full bg-white px-4 py-1 text-sm font-semibold text-[hsl(var(--hero-ink))] shadow-md">
                     🔥 推荐方案
                   </span>
                 </div>
@@ -198,22 +197,22 @@ export default function MembershipPage() {
               )}
 
               {/* 图标 */}
-              <div className={`inline-flex items-center justify-center w-12 h-12 rounded-xl ${plan.bgColor} mb-4`}>
-                <Icon className={`w-6 h-6 ${plan.color}`} />
+              <div className={`mb-4 inline-flex h-11 w-11 items-center justify-center rounded-[12px] ${plan.popular ? "hero-glass" : plan.bgColor}`}>
+                <Icon className={`h-[22px] w-[22px] ${plan.popular ? "text-white" : plan.color}`} />
               </div>
 
               {/* 套餐名称 */}
-              <h3 className="text-2xl font-bold text-foreground mb-2">{plan.name}</h3>
+              <h3 className={`mb-2 text-[20px] font-bold ${plan.popular ? "text-white" : "text-foreground"}`}>{plan.name}</h3>
 
               {/* 价格 */}
               <div className="mb-6">
                 {plan.price === 0 ? (
-                  <div className="text-3xl font-bold text-foreground">免费</div>
+                  <div className={`text-[32px] font-bold ${plan.popular ? "text-white" : "text-foreground"}`}>免费</div>
                 ) : (
                   <>
                     <div className="flex items-baseline gap-1">
-                      <span className="text-3xl font-bold text-foreground">¥{plan.price}</span>
-                      <span className="text-muted-foreground">/{plan.period}</span>
+                      <span className={`text-[32px] font-bold tabular-nums ${plan.popular ? "text-white" : "text-foreground"}`}>¥{plan.price}</span>
+                      <span className={plan.popular ? "text-white/80" : "text-muted-foreground"}>/{plan.period}</span>
                     </div>
                   </>
                 )}
@@ -223,19 +222,19 @@ export default function MembershipPage() {
               <ul className="space-y-3 mb-6">
                 {plan.features.map((feature, index) => (
                   <li key={index} className="flex items-start gap-2">
-                    <Check className="w-5 h-5 text-green-500 flex-shrink-0 mt-0.5" />
-                    <span className="text-sm text-foreground">{feature}</span>
+                    <span className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full ${plan.popular ? "bg-white/20" : "bg-primary/12 text-primary"}`}><Check className="h-3 w-3" /></span>
+                    <span className={`text-[13px] ${plan.popular ? "text-white" : "text-foreground"}`}>{feature}</span>
                   </li>
                 ))}
               </ul>
 
               {/* 限制列表 */}
               {plan.limits.length > 0 && (
-                <ul className="space-y-2 mb-6 pt-4 border-t">
+                <ul className={`mb-6 space-y-2 border-t pt-4 ${plan.popular ? "border-white/25" : ""}`}>
                   {plan.limits.map((limit, index) => (
                     <li key={index} className="flex items-start gap-2">
-                      <span className="text-red-400">✕</span>
-                      <span className="text-sm text-muted-foreground">{limit}</span>
+                      <span className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-[11px] ${plan.popular ? "bg-white/10 text-white/70" : "bg-foreground/[0.05] text-muted-foreground"}`}>✕</span>
+                      <span className={`text-[13px] ${plan.popular ? "text-white/75" : "text-muted-foreground"}`}>{limit}</span>
                     </li>
                   ))}
                 </ul>
@@ -258,12 +257,12 @@ export default function MembershipPage() {
                   <button
                     onClick={() => handleUpgrade(plan.id)}
                     disabled={disabled}
-                    className={`w-full py-3 rounded-lg font-medium transition-colors ${
+                    className={`mt-auto h-11 w-full rounded-[12px] font-semibold transition-colors ${
                       disabled
-                        ? "bg-muted text-muted-foreground cursor-not-allowed"
+                        ? "cursor-not-allowed bg-muted text-muted-foreground"
                         : plan.popular
-                        ? "brand-gradient text-white hover:from-purple-700 hover:to-pink-700"
-                        : "bg-primary text-primary-foreground hover:opacity-90"
+                        ? "hero-btn"
+                        : "bg-primary/12 text-primary hover:bg-primary/20"
                     }`}
                   >
                     {label}
@@ -285,9 +284,9 @@ export default function MembershipPage() {
       )}
 
       {/* 常见问题 */}
-      <div className="mt-10 sm:mt-16 bg-muted rounded-2xl p-5 sm:p-8">
-        <h2 className="text-2xl font-bold text-foreground mb-6 text-center">常见问题</h2>
-        <div className="grid md:grid-cols-2 gap-6">
+      <div className="mt-10 sm:mt-14">
+        <h2 className="mb-4 text-center text-[20px] font-bold text-foreground">常见问题</h2>
+        <div className="grid gap-4 md:grid-cols-2 [&>div]:glass-panel [&>div]:rounded-[20px] [&>div]:px-5 [&>div]:py-4">
           <div>
             <h3 className="font-semibold text-foreground mb-2">如何支付？</h3>
             <p className="text-muted-foreground text-sm">

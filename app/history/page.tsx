@@ -6,7 +6,6 @@ import Link from "next/link";
 import { notify, confirmDialog } from '@/components/ui/feedback';
 import { 
   FileText,
-  Clock,
   Copy,
   Trash2,
   Calendar,
@@ -16,6 +15,7 @@ import {
 import { historyOpenUrl } from "@/lib/resume";
 import { getActiveProfileId, onActiveProfileChange } from "@/lib/active-profile";
 import { profileHistoryQuery } from "@/lib/profile-history";
+import { PageHeader } from "@/components/workspace/PageHeader";
 
 export default function HistoryPage() {
   const [history, setHistory] = useState<any[]>([]);
@@ -115,25 +115,13 @@ export default function HistoryPage() {
 
   return (
     <div className="min-h-screen bg-muted dark:bg-muted">
-      {/* Header */}
-      <div className="glass-panel border-b border-border sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Clock className="w-8 h-8 text-primary" />
-              <div>
-                <h1 className="text-xl font-bold text-foreground">生成历史</h1>
-                <p className="text-sm text-muted-foreground">查看您的所有生成记录</p>
-              </div>
-            </div>
-            <Link 
-              href="/dashboard" 
-              className="text-sm text-primary hover:text-primary dark:text-primary dark:hover:text-primary transition-colors"
-            >
-              返回工作台
-            </Link>
-          </div>
-        </div>
+      {/* 页头横幅（2026-11-23 界面还原阶段 7）；这页在工作台框架外，「返回工作台」要留着：手机上没有侧栏可点 */}
+      <div className="max-w-7xl mx-auto px-6 pt-6">
+        <PageHeader
+          title="生成历史"
+          subtitle="查看您的所有生成记录"
+          action={<Link href="/dashboard" className="hero-btn inline-flex h-9 items-center rounded-[11px] px-4 text-[13px]">返回工作台</Link>}
+        />
       </div>
 
       {/* Content */}

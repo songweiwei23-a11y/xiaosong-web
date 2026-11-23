@@ -9,6 +9,7 @@ import { CaptureBridge } from "@/components/benchmark/CaptureBridge";
 import { BenchmarkReport } from "@/components/benchmark/BenchmarkReport";
 import type { Collection } from "@/lib/benchmark-collection";
 import { postSafely } from "@/lib/safe-post";
+import { PageHeader } from "@/components/workspace/PageHeader";
 
 /**
  * 对标 & 热点（整改 C · 对标账号追踪）。全部手动录入：你看到的对标账号作品数据、热点线索，自己记下来。
@@ -84,12 +85,11 @@ export default function BenchmarkPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 p-6">
-      <header>
-        <h1 className="text-2xl font-bold text-foreground">对标 & 热点</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          粘贴对标账号的主页链接，开物插件会在你自己的浏览器里读这个账号公开显示的作品、点赞和评论，带回来按做账号定位的维度倒着拆。热点线索和作品数据也可以自己记下来，选题和方向会参考这些数字。
-        </p>
-      </header>
+      {/* 页头横幅（2026-11-23 界面还原阶段 7） */}
+      <PageHeader
+        title="对标 & 热点"
+        subtitle="粘贴对标账号的主页链接，开物插件会在你自己的浏览器里读这个账号公开显示的作品、点赞和评论，带回来按做账号定位的维度倒着拆。热点线索和作品数据也可以自己记下来，选题和方向会参考这些数字。"
+      />
 
       <CaptureBridge accounts={accounts} accountsReady={!loading} onAssign={assignCaptures} onCreate={createAccount} />
 

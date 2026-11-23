@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ListChecks, Loader2 } from "lucide-react";
+import { ListChecks, Loader2, Search } from "lucide-react";
+import { chipCls } from "@/components/form/controls";
 import { listWorksPage, workGroupCounts, deleteWork, setShootStatus, saveWorkMetrics, type ProgressGroup, type ShootStatus, type Work } from "@/lib/works";
 import { PerformanceReview } from "@/components/works/PerformanceReview";
 import { invalidateCreatorContext } from "@/hooks/useCreatorContext";
@@ -46,6 +47,8 @@ const isFilter = (v: string | null): v is Filter => !!v && FILTERS.some((f) => f
 export default function WorksPage() {
   const [works, setWorks] = useState<Work[] | null>(null);
   const [filter, setFilter] = useState<Filter | null>(null);
+  /** 搜标题（2026-11-23 阶段 7，设计稿 PageWorks）：只在已读出的这一页里筛，不另发请求 */
+  const [query, setQuery] = useState("");
   /*
    * 各组数量用数据库计数（2026-10-04）。原来取最近 50 条在浏览器里数和筛，第 51 条以后的作品看不到也不算数。
    * 列表按组在服务端筛、翻页（再加载 20 条）
@@ -146,7 +149,7 @@ export default function WorksPage() {
 
   // 数量拿不到（拍摄状态的迁移没跑）时不显示数字，别显示成 0
   const count = (f: Filter): number | null => (counts ? (f === "all" ? counts.all : counts[f]) : null);
-  const shown = works ?? [];
+  const shown = (works ?? []).filter((w) => !query.trim() || w.title.includes(query.trim()));
 
   return (
     <div className="mx-auto max-w-5xl p-4 sm:p-6">
@@ -203,19 +206,22 @@ export default function WorksPage() {
         }} /></div>
       )}
 
-      <div className="mb-4 flex flex-wrap gap-1.5">
+      <div className="mb-4 flex flex-wrap items-center gap-[7px]">
         {FILTERS.map((f) => (
           <button
             key={f.id}
             onClick={() => setFilter(f.id)}
-            className={`rounded-lg px-3 py-1.5 text-[13px] transition-colors ${
-              filter === f.id ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"
-            }`}
+            aria-pressed={filter === f.id}
+            className={chipCls(filter === f.id)}
           >
             {f.label}
-            {count(f.id) !== null && <span className="ml-1 opacity-70">{count(f.id)}</span>}
+            {count(f.id) !== null && <span className="opacity-70">{count(f.id)}</span>}
           </button>
         ))}
+        <label className="ml-auto flex h-8 w-full items-center gap-2 rounded-[10px] border border-border bg-card/80 px-3 text-[12.5px] text-muted-foreground focus-within:border-primary sm:w-56">
+          <Search className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜这一页的作品标题" aria-label="搜作品标题" className="min-w-0 flex-1 bg-transparent text-foreground placeholder:text-muted-foreground focus:outline-none" />
+        </label>
       </div>
 
       {works === null ? (
@@ -226,11 +232,12 @@ export default function WorksPage() {
         <div role="alert" className="glass-panel rounded-2xl border border-border p-6 text-center text-sm text-destructive">{loadError}</div>
       ) : shown.length === 0 ? (
         <div className="glass-panel rounded-2xl border border-border p-6 sm:p-10 text-center text-sm text-muted-foreground">
-          {filter === "toShoot" ? "没有待拍摄的：内容做完（标题封面也出了）的作品会出现在这里"
+          {query.trim() && (works?.length ?? 0) > 0 ? `这一页没有标题里带「${query.trim()}」的作品，可以先「再加载」更多再搜`
+            : filter === "toShoot" ? "没有待拍摄的：内容做完（标题封面也出了）的作品会出现在这里"
             : filter === "shot" ? "还没有标记为已拍摄的作品"
             : filter === "published" ? "还没有标记为已发布的作品"
             : "还没有作品。"}
-          {(filter === "active" || filter === "all") && (
+          {!query.trim() && (filter === "active" || filter === "all") && (
             <>
               从
               <Link href="/dashboard/topic" className="mx-1 text-primary hover:underline">选题策划</Link>

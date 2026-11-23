@@ -10,6 +10,13 @@ import { WorkPlanRow } from "@/components/works/WorkPlanRow";
 import { fetchWork, nextStage, workStageUrl, type WorkDetail } from "@/lib/resume";
 import { ProductionPack } from "@/components/works/ProductionPack";
 
+/** 作品行左边的缩略块和标题旁的状态签（设计稿 PageWorks）：按落地状态换色 */
+const STATUS_THUMB: Record<ShootStatus, { cls: string; icon: React.ReactNode; tag: string; label: string }> = {
+  none: { cls: "bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500", icon: <Clapperboard className="h-4 w-4" />, tag: "bg-primary/12 text-primary", label: "写作中" },
+  shot: { cls: "bg-gradient-to-br from-amber-400 to-orange-500", icon: <Camera className="h-4 w-4" />, tag: "bg-amber-500/15 text-amber-700 dark:text-amber-300", label: "已拍摄" },
+  published: { cls: "bg-gradient-to-br from-emerald-400 to-teal-600", icon: <Send className="h-4 w-4" />, tag: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300", label: "已发布" },
+};
+
 const fmt = (s: string) =>
   new Date(s).toLocaleDateString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -77,13 +84,21 @@ export function WorkCard({ work: w, onDelete, onShootChange, onMetricsSave }: {
   ] as { name: string; done: boolean; optional?: boolean }[];
 
   return (
-    <li className="glass-panel rounded-2xl border border-border p-4">
-      <div className="flex items-start gap-3">
+    <li className="glass-panel rounded-[20px] border border-border px-[18px] py-4">
+      <div className="flex items-start gap-3.5">
+        {/* 缩略块（设计稿 PageWorks）：按落地状态换色，图标说明在哪一步 */}
+        <span aria-hidden className={`hidden h-[58px] w-[46px] shrink-0 items-center justify-center rounded-[12px] text-white sm:flex ${STATUS_THUMB[status].cls}`}>
+          {STATUS_THUMB[status].icon}
+        </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium text-foreground">{w.title}</p>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <p className="min-w-0 truncate text-[15px] font-semibold text-foreground">{w.title}</p>
+            <span className={`shrink-0 rounded-[7px] px-2 py-0.5 text-[11px] font-semibold ${STATUS_THUMB[status].tag}`}>
+              {status === "none" ? (w.is_done ? "内容做完" : "写作中") : STATUS_THUMB[status].label}
+            </span>
+          </div>
           <p className="mt-0.5 text-[12px] text-muted-foreground">
             最近更新 {fmt(w.updated_at)}
-            {w.is_done && <span className="ml-2 text-emerald-500">内容已做完</span>}
           </p>
           {reminder && <p className={`mt-1 flex items-center gap-1 text-[12px] ${TONE_CLS[reminder.tone]}`}>{reminder.tone === "warn" && <AlertCircle className="h-3.5 w-3.5" />}{reminder.text}</p>}
           {/* 计划发布日期 + 素材位置（体检 F2、F4） */}
@@ -92,7 +107,7 @@ export function WorkCard({ work: w, onDelete, onShootChange, onMetricsSave }: {
         {next && status === "none" && (
           <Link
             href={workStageUrl(w.id, next)}
-            className="flex shrink-0 items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[12.5px] font-medium text-primary-foreground hover:opacity-90"
+            className="btn-brand flex h-9 shrink-0 items-center gap-1 rounded-[11px] px-3.5 text-[12.5px] font-semibold"
           >
             继续：{next}
             <ArrowRight className="h-3.5 w-3.5" />
@@ -108,35 +123,41 @@ export function WorkCard({ work: w, onDelete, onShootChange, onMetricsSave }: {
         </button>
       </div>
 
-      {/* 每个环节都能点：做过的打开看、接着改；没做的直接去做 */}
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {chips.map((s) =>
-          // 选题那一步不可点：作品标题本身就是那条选题，没有别的内容可打开
-          s.name === "选题策划" ? (
-            <span
-              key={s.name}
-              className="inline-flex items-center gap-1 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1 text-[12px] text-primary"
-            >
-              <Check className="h-3 w-3" />
-              选题已定
-            </span>
+      {/*
+        每个环节都能点：做过的打开看、接着改；没做的直接去做。
+        2026-11-23 阶段 7（设计稿 PageWorks）：排成一条分段进度条，段下写环节名——做过的实心紫、下一步渐变、没做的灰；
+        可选的环节虚线。选题那一段不可点：作品标题本身就是那条选题，没有别的内容可打开
+      */}
+      <div className="mt-3 flex gap-1.5 sm:pl-[60px]">
+        {chips.map((s) => {
+          const isNext = s.name === next;
+          const bar = (
+            <>
+              <span className={`block h-1.5 rounded-full ${
+                s.done || s.name === "选题策划" ? "bg-primary/80" : isNext ? "bg-gradient-to-r from-violet-600 to-pink-400" : s.optional ? "border border-dashed border-border bg-transparent" : "bg-foreground/[0.08]"
+              }`} />
+              <span className={`mt-1 flex items-center justify-center gap-0.5 truncate text-[11px] ${
+                s.done || s.name === "选题策划" ? "text-primary" : isNext ? "font-semibold text-foreground" : "text-muted-foreground"
+              }`}>
+                {(s.done || s.name === "选题策划") && <Check className="h-3 w-3 shrink-0" />}
+                {s.name === "选题策划" ? "选题已定" : s.name}
+                {s.optional && !s.done && <span className="opacity-60">（可选）</span>}
+              </span>
+            </>
+          );
+          return s.name === "选题策划" ? (
+            <span key={s.name} className="min-w-0 flex-1">{bar}</span>
           ) : (
             <Link
               key={s.name}
               href={workStageUrl(w.id, s.name)}
               title={s.done ? `打开这条作品的${s.name}，看或接着改` : `去给这条作品做${s.name}`}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[12px] transition-colors ${
-                s.done
-                  ? "border-primary/30 bg-primary/10 text-primary hover:bg-primary/15"
-                  : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
-              } ${s.optional && !s.done ? "border-dashed" : ""}`}
+              className="min-w-0 flex-1 rounded-md hover:opacity-80"
             >
-              {s.done && <Check className="h-3 w-3" />}
-              {s.name}
-              {s.optional && !s.done && <span className="opacity-60">（可选）</span>}
+              {bar}
             </Link>
-          )
-        )}
+          );
+        })}
       </div>
 
       {/*

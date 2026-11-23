@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bookmark, Check, Copy, Download, Loader2, NotebookPen, Pencil, Search, Star, Trash2, Wand2, X } from "lucide-react";
+import { chipCls } from "@/components/form/controls";
 import { Markdown } from "@/components/markdown";
 import { WordDownloadButton } from "@/components/ui/WordDownloadButton";
 import { CreationLinks } from "@/components/workspace/CreationLinks";
@@ -222,8 +223,8 @@ export default function LibraryPage() {
 
   const chip = (active: boolean, onClick: () => void, label: string, n?: number, key?: string) => (
     <button key={key ?? label} type="button" onClick={onClick} aria-pressed={active}
-      className={`rounded-lg px-3 py-1.5 text-[13px] transition-colors ${active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
-      {label}{typeof n === "number" && <span className="ml-1 opacity-70">{n}</span>}
+      className={chipCls(active)}>
+      {label}{typeof n === "number" && <span className="opacity-70">{n}</span>}
     </button>
   );
 
@@ -231,7 +232,7 @@ export default function LibraryPage() {
   const filtered = category !== "all" || kind !== "all" || q.trim() || from || to;
 
   return (
-    <div className="mx-auto max-w-4xl p-4 sm:p-6">
+    <div className="mx-auto max-w-6xl p-4 sm:p-6">
       {/* 页头横幅（2026-11-22 方案一） */}
       <header className="hero-surface mb-5 flex flex-wrap items-start gap-x-4 gap-y-3 rounded-[22px] px-5 py-5 sm:px-6">
         <span className="hero-glass flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px]">
@@ -285,10 +286,10 @@ export default function LibraryPage() {
       {tab === "favorites" && (<>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => setRecording(recording ? null : {})}
-          className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-[13px] font-medium text-primary-foreground hover:opacity-90">
+          className="btn-brand flex h-9 items-center gap-1.5 rounded-[11px] px-4 text-[13px] font-semibold">
           <NotebookPen className="h-4 w-4" />记录真实素材
         </button>
-        <a href={exportHref} download className="flex items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-[13px] text-muted-foreground hover:text-foreground">
+        <a href={exportHref} download className="flex h-9 items-center gap-1.5 rounded-[11px] border border-border bg-card/80 px-3 text-[13px] text-foreground hover:border-primary/40">
           <Download className="h-4 w-4" />导出这个档案的
         </a>
       </div>
@@ -323,11 +324,12 @@ export default function LibraryPage() {
       ) : (
         <>
         <p className="mb-2 text-[12px] text-muted-foreground">共 {total} 条{items.length < total ? `，已显示 ${items.length} 条` : ""}</p>
-        <ul className="space-y-3">
+        {/* 三列瀑布流（设计稿 PageLibrary）：用 CSS 分栏，展开全文的那张只是变高，不打乱别的卡 */}
+        <ul className="gap-3 sm:columns-2 xl:columns-3 [&>li]:mb-3 [&>li]:break-inside-avoid">
           {items.map((it) => {
             const full = bodies[it.id];
             return (
-            <li key={it.id} className="glass-panel rounded-2xl border border-border p-4">
+            <li key={it.id} className="glass-panel rounded-[20px] border border-border px-4 py-4">
               <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
                   {editing?.id === it.id ? (

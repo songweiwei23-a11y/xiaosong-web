@@ -9,6 +9,7 @@ import { postSafely } from '@/lib/safe-post';
 import { notifyProgressChanged } from '@/lib/progress-events';
 import { PageLoading } from '@/components/ui/page-loading';
 import { apiCallWithNotify } from '@/lib/api-client';
+import { PageHeader } from "@/components/workspace/PageHeader";
 
 interface UserProfile {
   id: string
@@ -87,22 +88,12 @@ export default function ProfilesPage() {
   return (
     <div className="py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* 头部 */}
-        {/* 手机上标题和按钮上下排：并排时按钮被挤成两行 */}
-        <div className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground sm:text-3xl">用户档案管理</h1>
-            <p className="mt-2 text-muted-foreground">
-              创建和管理您的账号档案，让AI更懂您的需求
-            </p>
-          </div>
-          <Link
-            href="/dashboard/profiles/new"
-            className="shrink-0 whitespace-nowrap rounded-xl bg-accent px-6 py-3 text-center font-medium text-white transition-colors hover:bg-accent"
-          >
-            + 创建新档案
-          </Link>
-        </div>
+        {/* 页头横幅（2026-11-23 界面还原阶段 7） */}
+        <PageHeader
+          title="用户档案管理"
+          subtitle="创建和管理您的账号档案，让AI更懂您的需求"
+          action={<Link href="/dashboard/profiles/new" className="hero-btn inline-flex h-9 items-center rounded-[11px] px-4 text-[13px] whitespace-nowrap">+ 创建新档案</Link>}
+        />
 
         {/* 档案列表 */}
         {profiles.length === 0 ? (

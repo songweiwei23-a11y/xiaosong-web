@@ -7,6 +7,7 @@ import { PRIMARY_BTN, SELECT_CLS } from "@/components/form/controls";
 import { SUPPORT_WECHAT } from "@/lib/config/contact";
 import { throwApiError } from "@/lib/api-error";
 import { postSafely } from "@/lib/safe-post";
+import { PageHeader } from "@/components/workspace/PageHeader";
 
 /*
  * 代理后台（2026-10-28 改版）：放在工作台里，和管理后台完全分开，从右上角头像菜单进来。
@@ -122,7 +123,7 @@ export default function AgentPage() {
   if (forbidden) {
     return (
       <div className="mx-auto max-w-3xl p-6">
-        <h1 className="mb-6 text-2xl font-bold text-foreground">代理后台</h1>
+        <PageHeader title="代理后台" subtitle="你的邀请码、客户和分成" />
         <section className={PANEL}>
           <p className="text-[14px] leading-relaxed text-foreground">这个账号暂时不能使用代理后台：还没有开通代理，或者已经停用。</p>
           <p className="mt-2 text-[13px] text-muted-foreground">想成为代理，加微信联系我们：
@@ -144,10 +145,8 @@ export default function AgentPage() {
 
   return (
     <div className="mx-auto max-w-4xl p-4 sm:p-6">
-      <h1 className="text-2xl font-bold text-foreground">代理后台</h1>
-      <p className="mb-5 mt-1 text-[13px] text-muted-foreground">
-        {summary ? `${summary.displayName || "代理"} · 统一费率 ${pct(summary.rate)} · 每月结算一次` : "你的邀请码、客户和分成"}
-      </p>
+      {/* 页头横幅（2026-11-23 界面还原阶段 7） */}
+      <PageHeader title="代理后台" subtitle={summary ? `${summary.displayName || "代理"} · 统一费率 ${pct(summary.rate)} · 每月结算一次` : "你的邀请码、客户和分成"} />
       {error && <p className="mb-4 text-[13px] text-destructive">{error}</p>}
 
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">

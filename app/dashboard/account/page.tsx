@@ -10,6 +10,7 @@ import { throwApiError } from "@/lib/api-error";
 import { postSafely } from "@/lib/safe-post";
 import { supabase } from "@/lib/supabase/client";
 import { SUPPORT_WECHAT } from "@/lib/config/contact";
+import { PageHeader } from "@/components/workspace/PageHeader";
 
 /*
  * 我的账户：会员状态、我的订单、修改密码。
@@ -75,7 +76,8 @@ export default function AccountPage() {
 
   return (
     <div className="mx-auto max-w-3xl p-6">
-      <h1 className="mb-6 text-2xl font-bold text-foreground">我的账户</h1>
+      {/* 页头横幅（2026-11-23 界面还原阶段 7） */}
+      <PageHeader title="我的账户" subtitle="会员、额度、次数包和登录方式都在这里" />
 
       {loadError && (
         <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">

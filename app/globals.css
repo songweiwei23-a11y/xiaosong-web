@@ -414,6 +414,10 @@
   .hero-surface .hero-action :is(a, button) {
     color: #fff;
   }
+  /* 横幅里的白底主按钮（.hero-btn，如「+ 创建新档案」「返回工作台」）是例外：白底配横幅深紫字，不然白字白底看不见 */
+  .hero-surface .hero-action :is(a, button).hero-btn {
+    color: hsl(var(--hero-ink));
+  }
 
   /*
    * 创作工作区左栏的「填写条件」白卡（components/workspace/WorkspaceLayout，2026-11-23 阶段 4）。

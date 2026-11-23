@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import {
   Award, BarChart3, BookOpen, CalendarRange, Check, CheckCircle, CircleHelp, Clapperboard, Clock, Compass,
-  FileText, Film, LayoutGrid, Lightbulb, Mic, ScrollText, Shuffle, Sparkles, Stethoscope, Tag, Target, Wallet,
+  CircleUser, FileText, Film, Handshake, LayoutGrid, Lightbulb, Mic, ScrollText, Shuffle, Sparkles, Stethoscope, Tag, Target, TrendingUp, UserRound, Wallet,
 } from "lucide-react";
 import { CREATION_FLOW, creationStepOf } from "@/lib/creation-chain";
 import { stageRoute } from "@/lib/resume";
@@ -49,6 +49,11 @@ const PAGE_ICONS: Record<string, React.ReactNode> = {
   "/dashboard/knowledge": <BookOpen className={ICON_CLASS} aria-hidden />,
   "/dashboard/help": <CircleHelp className={ICON_CLASS} aria-hidden />,
   "/dashboard/report": <BarChart3 className={ICON_CLASS} aria-hidden />,
+  "/dashboard/profiles": <UserRound className={ICON_CLASS} aria-hidden />,
+  "/dashboard/benchmark": <TrendingUp className={ICON_CLASS} aria-hidden />,
+  "/dashboard/account": <CircleUser className={ICON_CLASS} aria-hidden />,
+  "/dashboard/agent": <Handshake className={ICON_CLASS} aria-hidden />,
+  "/history": <Clock className={ICON_CLASS} aria-hidden />,
 };
 
 /** 页面 → 计次的功能（lib/config/plans 的 COUNTED_FEATURES）。不计次的页面不显示「还剩」 */
