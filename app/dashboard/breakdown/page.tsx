@@ -3,7 +3,7 @@
 import { useGenerationTask } from '@/hooks/useGenerationTask';
 import { GenerationTaskNotice } from '@/components/workspace/GenerationTaskNotice';
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Clapperboard, FileVideo, Loader2, ScanSearch, Shuffle, X } from "lucide-react";
+import { Check, ChevronDown, Clapperboard, FileVideo, Loader2, Shuffle, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from 'next/link';
 import { takeHandoff, type HandoffPayload } from "@/lib/handoff";
@@ -19,8 +19,9 @@ import { creationReference, originForResult } from '@/lib/creation-continuation'
 import { buildTextBreakdownPrompt } from '@/lib/text-breakdown';
 import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
-import { INPUT_CLS, TEXTAREA_CLS, GENERATE_BTN } from "@/components/form/controls";
+import { INPUT_CLS, TEXTAREA_CLS } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
+import { GenerateFooter } from "@/components/kit";
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
 import { CreationLinks } from "@/components/workspace/CreationLinks";
@@ -385,6 +386,8 @@ export default function BreakdownPage() {
 
   return (
     <WorkspaceLayout
+      // 生成按钮在表单卡吸底区（2026-11-23 界面还原阶段 4，设计稿 T2）
+      footer={<GenerateFooter onClick={() => start()} disabled={autoSetup.preparing || ctxLoading || (textMode ? !pastedScript.trim() : !file)} busy={running} busyLabel="拆解中…" label="开始拆解" note="生成成功才扣 1 次" />}
       sidebar={
         <>
           <GenerationTaskNotice state={generation} />
@@ -477,11 +480,6 @@ export default function BreakdownPage() {
               </span>
             </label>
           )}
-
-          <button type="button" onClick={() => start()} disabled={autoSetup.preparing || ctxLoading || (textMode ? !pastedScript.trim() : !file) || running} className={GENERATE_BTN}>
-            {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <ScanSearch className="h-4 w-4" />}
-            {running ? "拆解中…" : "开始拆解"}
-          </button>
 
           {running && (
             <ol className="space-y-1.5 px-1 text-[12.5px]">

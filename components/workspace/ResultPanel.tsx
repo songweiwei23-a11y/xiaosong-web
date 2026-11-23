@@ -365,26 +365,27 @@ export function ResultPanel({
           <div className="flex flex-wrap gap-2" aria-label="二创方案目录">
             {planParts.plans.map((plan, i) => <button key={plan.id} type="button" className="glass-panel glass-interactive rounded-lg px-3 py-1.5 text-[12px] text-primary" onClick={() => document.getElementById(`remix-${plan.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>查看方案 {i + 1}</button>)}
           </div>
-          {planParts.intro && <article className="glass-panel rounded-2xl px-4 py-5 sm:px-7 sm:py-6"><div className={proseClassName}><Markdown>{planParts.intro}</Markdown></div></article>}
-          {planParts.plans.map(plan => <article key={plan.id} id={`remix-${plan.id}`} className="glass-panel scroll-mt-4 rounded-2xl px-4 py-5 sm:px-7 sm:py-6">
+          {planParts.intro && <article className="glass-panel rounded-[20px] px-4 py-5 sm:px-7 sm:py-6"><div className={proseClassName}><Markdown>{planParts.intro}</Markdown></div></article>}
+          {planParts.plans.map(plan => <article key={plan.id} id={`remix-${plan.id}`} className="glass-panel scroll-mt-4 rounded-[20px] px-4 py-5 sm:px-7 sm:py-6">
             <div className={proseClassName}><Markdown>{plan.body}</Markdown></div>
           </article>)}
-          {planParts.footer && <article className="glass-panel rounded-2xl px-4 py-5 sm:px-7 sm:py-6"><div className={proseClassName}><Markdown>{planParts.footer}</Markdown></div></article>}
+          {planParts.footer && <article className="glass-panel rounded-[20px] px-4 py-5 sm:px-7 sm:py-6"><div className={proseClassName}><Markdown>{planParts.footer}</Markdown></div></article>}
         </>
       ) : body ? (
-        <article className="glass-panel rounded-2xl px-4 py-5 sm:px-7 sm:py-6">
+        <article className="glass-panel rounded-[20px] px-4 py-5 sm:px-7 sm:py-6">
           {adopted && !isGenerating && (
             <p className="mb-3 flex flex-wrap items-center gap-2 text-[12px] text-primary">
               <PenLine className="h-3.5 w-3.5" />这是在画布里改过的第 {canvas!.versions.length} 版（已保存），复制、继续创作都用这一版
               <button type="button" onClick={openCanvas} className="underline">打开画布</button>
             </p>
           )}
+          {/* 文档卡（设计稿 T2 的脚本、知识库）：小节标题前紫色编号方块、引用块淡紫底（globals.css .kw-doc）。页面自带正文排版的（拆解爆款）不套 */}
           <div
             className={`prose prose-slate dark:prose-invert max-w-none
                        prose-headings:tracking-tight prose-headings:font-semibold
                        prose-h1:text-xl prose-h2:text-[17px] prose-h3:text-[15px]
                        prose-p:text-[14px] prose-p:leading-[1.85] prose-li:text-[14px]
-                       prose-strong:text-foreground prose-hr:border-border/60 ${bodyClassName ?? ""}`}
+                       prose-strong:text-foreground prose-hr:border-border/60 ${bodyClassName ?? "kw-doc"}`}
           >
             <Markdown>{collapseBody ? previewCut(view, PREVIEW_BODY_CHARS) : view}</Markdown>
           </div>

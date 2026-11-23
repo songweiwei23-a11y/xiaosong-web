@@ -55,6 +55,8 @@ const PAGE_FEATURE: Record<string, string> = {
   "/dashboard/breakdown": "breakdown",
   "/dashboard/remix": "remix",
   "/dashboard/direction": "direction",
+  // 内容规划和创作方向共用一项额度（lib/task-type）
+  "/dashboard/content-plan": "direction",
   "/dashboard/positioning": "positioning",
   "/dashboard/deal-reason": "dealReason",
   "/dashboard/knowledge": "knowledge",

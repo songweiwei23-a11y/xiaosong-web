@@ -7,8 +7,9 @@ import { diagnosisPromptBlock } from "@/lib/account-diagnosis";
 import { fetchDiagnosis } from "@/lib/diagnosis-client";
 import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
-import { TEXTAREA_CLS, GENERATE_BTN } from "@/components/form/controls";
+import { TEXTAREA_CLS } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
+import { GenerateFooter } from "@/components/kit";
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
 import { PageLoading } from "@/components/ui/page-loading";
@@ -22,7 +23,7 @@ import { incomingNote } from "@/lib/creation-flow";
 import { notifyProgressChanged } from "@/lib/progress-events";
 import { saveGenerationHistory, checkQuota } from '@/lib/history';
 import { readDifyStream, FINISHING_NOTE } from '@/lib/sse-stream';
-import { Target, Loader2, User, Plus, Trash2, FileText } from "lucide-react";
+import { Target, User, Plus, Trash2, FileText } from "lucide-react";
 import { extractStrategySummary } from '@/lib/positioning-utils';
 import { buildPositioningPrompt } from '@/lib/positioning-standards';
 import { resolveMix, mixPromptBlock, type MixSetting } from '@/lib/content-mix';
@@ -454,6 +455,8 @@ export default function PositioningPage() {
 
   return (
     <WorkspaceLayout
+      // 生成按钮在表单卡吸底区（2026-11-23 界面还原阶段 4，设计稿 T2）
+      footer={<GenerateFooter onClick={handleGenerate} disabled={!activeProfile} busy={isGenerating} busyLabel={`生成中 ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`} label={depth === "quick" ? "生成定位（快速版）" : "生成完整定位"} note="生成成功才扣 1 次" />}
       sidebar={
         <>
           <GenerationTaskNotice state={generation} />
@@ -540,24 +543,6 @@ export default function PositioningPage() {
               </p>
             )}
           </div>
-
-          <button
-            onClick={handleGenerate}
-            disabled={isGenerating || !activeProfile}
-            className={GENERATE_BTN}
-          >
-            {isGenerating ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                生成中 {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}
-              </>
-            ) : (
-              <>
-                <Target className="h-4 w-4" />
-                {depth === "quick" ? "生成定位（快速版）" : "生成完整定位"}
-              </>
-            )}
-          </button>
 
           {/*
             生成过程中的进度。定位是流式输出的，但整屏字往下滚看不出

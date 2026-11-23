@@ -4,13 +4,14 @@ import { useGenerationTask } from '@/hooks/useGenerationTask';
 import { GenerationTaskNotice } from '@/components/workspace/GenerationTaskNotice';
 import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
-import { TEXTAREA_CLS, GENERATE_BTN } from "@/components/form/controls";
+import { TEXTAREA_CLS } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
+import { GenerateFooter } from "@/components/kit";
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
 import { useState } from "react";
 import { throwApiError, fetchGeneration } from "@/lib/api-error";
-import { BookOpen, Search, Loader2 } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { notify } from '@/components/ui/feedback';
 import { saveGenerationHistory } from '@/lib/history';
 
@@ -131,6 +132,8 @@ ${accountBlock ? `\n【提问的是这个账号】（举例、给建议时用它
 
   return (
     <WorkspaceLayout
+      // 生成按钮在表单卡吸底区（2026-11-23 界面还原阶段 4，设计稿 T2）
+      footer={<GenerateFooter onClick={handleSearch} disabled={!query.trim()} busy={isSearching} busyLabel="查询中…" label="查询知识库" />}
       sidebar={
         <>
           <GenerationTaskNotice state={generation} />
@@ -153,24 +156,6 @@ ${accountBlock ? `\n【提问的是这个账号】（举例、给建议时用它
                 }}
               />
             </Field>
-
-            <button
-              onClick={handleSearch}
-              disabled={isSearching || !query.trim()}
-              className={GENERATE_BTN}
-            >
-              {isSearching ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  查询中…
-                </>
-              ) : (
-                <>
-                  <Search className="h-4 w-4" />
-                  查询知识库
-                </>
-              )}
-            </button>
           </CollapsibleSection>
 
           <CollapsibleSection title="缩小范围" defaultOpen>

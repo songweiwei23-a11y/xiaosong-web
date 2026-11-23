@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarRange, Loader2, Wand2 } from "lucide-react";
+import { CalendarRange, Loader2 } from "lucide-react";
 import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
-import { INPUT_CLS, TEXTAREA_CLS, GENERATE_BTN, chipCls } from "@/components/form/controls";
+import { INPUT_CLS, TEXTAREA_CLS, chipCls } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
+import { GenerateFooter } from "@/components/kit";
 import { AccountUpdatesPanel } from "@/components/workspace/AccountUpdatesPanel";
 import { MaterialLibraryPanel } from "@/components/workspace/MaterialLibraryPanel";
 import { PageHeader } from "@/components/workspace/PageHeader";
@@ -192,6 +193,8 @@ export default function ContentPlanPage() {
 
   return (
     <WorkspaceLayout
+      // 生成按钮在表单卡吸底区（2026-11-23 界面还原阶段 4，设计稿 T2）
+      footer={<GenerateFooter onClick={start} disabled={ctxLoading} busy={running} busyLabel="正在排这个月…" label={`规划这个月的 ${count || 0} 条`} note="生成成功才扣 1 次（和创作方向同一项额度）" />}
       sidebar={
         <>
           <PageHeader title="当月内容规划" subtitle="定这个月发几条、怎么配比、分哪几个方向；勾选方向，接着去出方向思路、选题或脚本" />
@@ -268,10 +271,6 @@ export default function ContentPlanPage() {
           </CollapsibleSection>
 
           {needLastMonth && !lastMonth && <p role="alert" className="mb-1.5 text-[12px] text-amber-600">先在上面「1. 上个月发了多少条」里勾一个，再点规划</p>}
-          <button type="button" onClick={start} disabled={ctxLoading || running} className={GENERATE_BTN}>
-            {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
-            {running ? "正在排这个月…" : `规划这个月的 ${count || 0} 条`}
-          </button>
         </>
       }
     >

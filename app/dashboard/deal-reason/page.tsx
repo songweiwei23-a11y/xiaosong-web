@@ -4,8 +4,9 @@ import { useGenerationTask } from '@/hooks/useGenerationTask';
 import { GenerationTaskNotice } from '@/components/workspace/GenerationTaskNotice';
 import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
-import { INPUT_CLS, SELECT_CLS, TEXTAREA_CLS, GENERATE_BTN, SECONDARY_BTN } from "@/components/form/controls";
+import { INPUT_CLS, SELECT_CLS, TEXTAREA_CLS, SECONDARY_BTN } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
+import { GenerateFooter } from "@/components/kit";
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
 import { useState, useEffect, useMemo, useRef } from "react";
@@ -13,7 +14,7 @@ import { throwApiError, fetchGeneration } from "@/lib/api-error";
 import { useCreatorContext, invalidateCreatorContext } from "@/hooks/useCreatorContext";
 import { useProfileRequestGuard } from '@/hooks/useProfileRequestGuard';
 import { buildContextBlock } from "@/lib/creator-context";
-import { Award, Loader2, Sparkles, Save, Check, ChevronDown } from "lucide-react";
+import { Award, Loader2, Save, Check, ChevronDown } from "lucide-react";
 import { notify } from "@/components/ui/feedback";
 import { saveGenerationHistory } from "@/lib/history";
 import { profileHistoryQuery } from '@/lib/profile-history';
@@ -301,6 +302,8 @@ export default function DealReasonPage() {
 
   return (
     <WorkspaceLayout
+      // 生成按钮在表单卡吸底区（2026-11-23 界面还原阶段 4，设计稿 T2）
+      footer={<GenerateFooter onClick={handleAnalyze} disabled={!storeName.trim() || !storeFeatures.trim()} busy={isAnalyzing} busyLabel="分析中…" label={analysisResult ? "重新分析" : "分析成交理由"} note="生成成功才扣 1 次" />}
       sidebar={
         <>
           <GenerationTaskNotice state={generation} />
@@ -365,24 +368,6 @@ export default function DealReasonPage() {
               />
             </Field>
           </CollapsibleSection>
-
-          <button
-            onClick={handleAnalyze}
-            disabled={isAnalyzing || !storeName.trim() || !storeFeatures.trim()}
-            className={GENERATE_BTN}
-          >
-            {isAnalyzing ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                分析中…
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-4 w-4" />
-                {analysisResult ? "重新分析" : "分析成交理由"}
-              </>
-            )}
-          </button>
 
           {hasResult && (
             <CollapsibleSection title="选择要用的成交理由" defaultOpen>

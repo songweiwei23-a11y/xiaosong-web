@@ -28,11 +28,11 @@ describe('工作区：手机上下排，电脑左右排', () => {
     expect(src).toContain('id="workspace-result"');
   });
 
-  it('脚本页和共用骨架一样：不再写死 470px 左栏', () => {
+  it('脚本页用共用骨架（2026-11-23 阶段 4 起直接用 WorkspaceLayout，不再自己写两栏）', () => {
     const src = readCode('app/dashboard/script/page.tsx');
-    expect(src).toMatch(/flex flex-col lg:h-full lg:flex-row/);
+    expect(src).toContain('<WorkspaceLayout');
     expect(src).not.toMatch(/(?<!lg:)w-\[470px\]/);
-    expect(src).toContain('id="workspace-result"');
+    expect(src).not.toContain('lg:flex-row');
   });
 
   it('扫描：后台所有页面都没有不带断点前缀的 300px 以上定宽', () => {
@@ -53,15 +53,15 @@ describe('工作区：手机上下排，电脑左右排', () => {
     expect(src).toMatch(/window\.innerWidth < 1024[\s\S]{0,120}getElementById\("workspace-result"\)[\s\S]{0,40}scrollIntoView/);
   });
 
-  it('各板块的生成按钮在手机上贴底（电脑上照旧）', () => {
-    const controls = readCode('components/form/controls.ts');
-    expect(controls).toMatch(/GENERATE_BTN = `\$\{PRIMARY_BTN\} sticky bottom-3[^`]*lg:static/);
-    for (const p of ['knowledge', 'positioning', 'title', 'deal-reason', 'review', 'storyboard']) {
-      expect(readCode(`app/dashboard/${p}/page.tsx`), p).toMatch(/className=\{GENERATE_BTN\}/);
-    }
-    // 选题页（阶段 4 样板）挪进表单卡吸底区：GenerateFooter 是 sticky bottom-0，手机上一样贴底
-    expect(readCode('app/dashboard/topic/page.tsx')).toMatch(/footer=\{\s*<GenerateFooter/);
+  it('各板块的生成按钮在表单卡吸底区：手机上贴屏幕底，电脑上一直在左栏底部', () => {
+    // 2026-11-23 阶段 4：十二个创作板块都挪进 WorkspaceLayout 的 footer（GenerateFooter 是 sticky bottom-0）
     expect(readCode('components/kit/form.tsx')).toMatch(/className="sticky bottom-0 /);
+    const pages = ['topic', 'script', 'content-plan', 'direction', 'storyboard', 'title', 'review', 'breakdown', 'remix', 'positioning', 'deal-reason', 'knowledge'];
+    for (const p of pages) {
+      const src = readCode(`app/dashboard/${p}/page.tsx`);
+      expect(src, p).toMatch(/footer=\{\s*<GenerateFooter/);
+      expect(src, p).not.toContain('className={GENERATE_BTN}');
+    }
   });
 });
 

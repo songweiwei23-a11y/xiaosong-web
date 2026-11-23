@@ -21,7 +21,7 @@ import { GenerationTaskNotice } from '@/components/workspace/GenerationTaskNotic
 
 import { useState, useEffect, useRef, useMemo } from "react";
 // 复制/下载/历史相关的图标已随结果区一起移入 ResultPanel 与 HistoryPanel
-import { Sparkles, Loader2, Settings, Target, Lightbulb, Film, FileText, BookOpen, Clapperboard, MessageSquare, Feather, UserPlus, Ticket, Store, Package, CheckCircle, Tag, Copy } from "lucide-react";
+import { Sparkles, Settings, Target, Lightbulb, Film, FileText, BookOpen, Clapperboard, MessageSquare, Feather, UserPlus, Ticket, Store, Package, CheckCircle, Tag, Copy } from "lucide-react";
 import { notify } from '@/components/ui/feedback';
 
 // 静态配置与折叠组件已抽离
@@ -64,30 +64,14 @@ import { useRestoreLastResult } from "@/hooks/useRestoreLastResult";
 import { useWorkResume } from "@/hooks/useWorkResume";
 import { latestOf, workIdFromUrl } from "@/lib/resume";
 import { Field, OptionCard } from "@/components/form/Field";
+import { INPUT_CLS, SELECT_CLS, TEXTAREA_CLS, chipCls } from "@/components/form/controls";
+import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
+import { PageHeader } from "@/components/workspace/PageHeader";
+import { GenerateFooter, Segmented } from "@/components/kit";
 import { postSafely } from '@/lib/safe-post';
 import { buildScriptBoardQuery, scriptCreationSettings, scriptMemoryPatch, scriptPageTail, scriptResultWithQuality } from '@/lib/boards/script-query';
 
-/*
- * 表单控件的共用样式。抽成常量而不是每处写一遍长串类名：
- * 这个页面有十七个字段，散着写的结果就是圆角、内边距、聚焦色各不相同
- * ——改版前正是如此，光 rounded 就有三种值。
- */
-const CONTROL_BASE =
-"w-full rounded-xl border border-border bg-background/50 text-[13px] text-foreground " +
-"placeholder:text-muted-foreground/70 transition-colors " +
-"focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
-
-const SELECT_CLS = `${CONTROL_BASE} px-3 py-2.5`;
-const INPUT_CLS = `${CONTROL_BASE} px-3 py-2.5`;
-const TEXTAREA_CLS = `${CONTROL_BASE} resize-none px-3.5 py-3 leading-relaxed`;
-
-
-/** 可点选的小标签：平台、时长、爆款元素等多处共用 */
-function chipCls(selected: boolean) {
-  return `glass-interactive rounded-lg border px-2.5 py-1.5 text-[12px] ${
-    selected ? "glass-selected text-foreground" : "glass-panel text-muted-foreground"
-  }`;
-}
+// 表单控件样式用共用的一套（components/form/controls，2026-11-23 界面还原阶段 4 统一成设计稿 T2 的样子）
 
 /**
  * 脚本类型的图标与身份色。
@@ -701,58 +685,34 @@ export default function ScriptPage() {
   const scriptFlow = { settings: settingsForResult(result, scriptHistory, currentSettings), workId: workId ?? undefined, topic, originContent: originForResult(result, scriptHistory, originContent) };
   const go = (payload: HandoffPayload) => openCreationSafely(payload, (u) => router.push(u), (m) => notify(m, 'error'));
   return (
-    // 容器透明，让全站的背景光晕透上来；面板各自用玻璃质感分层
-    /*
-     * 手机上下排、电脑（lg 以上）左右排。
-     * 原来写死左右两栏、左栏 470px：手机屏幕才 375 宽，左栏比屏幕还宽，
-     * 右边的结果栏被挤成 64px——生成出来的脚本在手机上根本看不了。
-     * 手机上也不要里外两层滚动：整页一起往下滚，结果接在表单下面。
-     */
-    <div className="flex flex-col lg:h-full lg:flex-row">
-      {/* Left Panel - Form */}
-      {/* 电脑上宽 470：标签左置后要留出 88px 的标签列，按原先 420 的宽度，
-          剩给控件的空间不足，两列的选项卡片会被挤扁 */}
-      <div className="w-full border-b border-border/60 px-4 py-6 sm:px-6 lg:w-[470px] lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:py-7">
-        <div className="mb-6">
-          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">脚本生成</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            专业级短视频脚本创作工具
-          </p>
-        </div>
-
-        {/* Tab切换：分段控件。外层一个玻璃槽，选中项才有实体感，
-            比两个按钮各自描边更干净，也不会出现双边框 */}
-        <div className="glass-panel mb-6 flex gap-1 rounded-2xl p-1">
-          <button
-            onClick={() => {
-              setActiveTab("content");
-              changeScriptType("teach");
+    // 2026-11-23 界面还原阶段 4：换成各创作板块共用的骨架（通栏横幅 + 填写条件白卡 + 吸底生成 + 结果栏）。
+    // 手机上下排、整页一起滚；电脑左右两栏各自滚（WorkspaceLayout）。
+    <WorkspaceLayout
+      footer={
+        <GenerateFooter
+          onClick={handleGenerate}
+          disabled={autoSetup.preparing || contextLoading || !topic.trim()}
+          busy={isGenerating}
+          busyLabel={polishStatus ? `初稿已出，${polishStatus}…` : "生成中…"}
+          label="生成专业脚本"
+          // 时长和下面「生成中」的估计（120 秒）同一口径；只有生成成功才扣次数（api-guard 结算）
+          note="大约 2 分钟 · 生成成功才扣 1 次"
+        />
+      }
+      sidebar={
+        <>
+          <PageHeader title="脚本生成" subtitle="专业级短视频脚本创作工具" />
+          {/* 内容创作 / 广告引流：段内切换（设计稿 T2 的 Segmented） */}
+          <Segmented
+            full
+            label="脚本大类"
+            value={activeTab as "content" | "ad"}
+            onChange={(v) => {
+              if (v === "content") { setActiveTab("content"); changeScriptType("teach"); }
+              else { setActiveTab("ad"); setScriptType("ad_lead"); setScriptTypePicked(true); }
             }}
-            className={`flex-1 rounded-xl py-2.5 px-4 text-sm font-medium transition-all ${
-              activeTab === "content"
-                ? "btn-brand"
-                : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground"
-            }`}
-          >
-            📝 内容创作
-          </button>
-          <button
-            onClick={() => {
-              setActiveTab("ad");
-              setScriptType("ad_lead");
-              setScriptTypePicked(true);
-            }}
-            className={`flex-1 rounded-xl py-2.5 px-4 text-sm font-medium transition-all ${
-              activeTab === "ad"
-                ? "btn-brand"
-                : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground"
-            }`}
-          >
-            💰 广告引流
-          </button>
-        </div>
-
-
+            options={[{ value: "content", label: "内容创作" }, { value: "ad", label: "广告引流" }]}
+          />
         <div className="space-y-4">
           {/*
             原来这里是「账号档案 / 账号定位」两个下拉框，每次生成前要再选一次。
@@ -1345,34 +1305,11 @@ export default function ScriptPage() {
           </CollapsibleSection>
           </>)}
 
-          {/* Generate Button - 移动端固定在底部 */}
-          <div className="lg:static lg:mt-0 sticky bottom-0 left-0 right-0 glass border-x-0 border-b-0 lg:border-0 lg:bg-transparent lg:backdrop-blur-none p-4 lg:p-0 -mx-4 sm:-mx-6 lg:mx-0 z-10">
-            <button
-              onClick={handleGenerate}
-              disabled={autoSetup.preparing || contextLoading || isGenerating || !topic.trim()}
-              className="flex w-full items-center justify-center gap-2 btn-brand rounded-2xl py-4 font-semibold"
-            >
-              {isGenerating ? (
-                <>
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                  {polishStatus ? `初稿已出，${polishStatus}…` : "生成中..."}
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-5 w-5" />
-                  生成专业脚本
-                </>
-              )}
-            </button>
-          </div>
-
         </div>
-      </div>
-
-      {/* Right Panel - Result */}
-      <div id="workspace-result" className="min-w-0 flex-1 scroll-mt-4 px-4 py-6 sm:px-6 lg:overflow-y-auto lg:px-8 lg:py-7">
+        </>
+      }
+    >
         <GenerationTaskNotice state={generation} />
-        <div className="mx-auto max-w-4xl space-y-5">
 
       {/* 结果区在上、历史在下：原先历史卡片占着顶部，每次进页面先看到的
           是旧记录而不是刚生成的内容 */}
@@ -1509,9 +1446,7 @@ export default function ScriptPage() {
           deleteHistory(id);
         }}
       />
-        </div>
-      </div>
-      
+
       {/* 持续对话弹窗 */}
       <ContinuousDialog
         isOpen={showDialog}
@@ -1519,7 +1454,6 @@ export default function ScriptPage() {
         initialContent={dialogInitialContent}
         taskType="脚本生成"
       />
-
-    </div>
+    </WorkspaceLayout>
   );
 }

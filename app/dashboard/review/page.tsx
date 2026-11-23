@@ -24,14 +24,15 @@ import { useProfileRequestGuard } from '@/hooks/useProfileRequestGuard';
 import ContinuousDialog from "@/components/ContinuousDialog";
 import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
-import { INPUT_CLS, SELECT_CLS, TEXTAREA_CLS, GENERATE_BTN, SECONDARY_BTN, chipCls } from "@/components/form/controls";
+import { INPUT_CLS, SELECT_CLS, TEXTAREA_CLS, SECONDARY_BTN, chipCls } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
+import { GenerateFooter } from "@/components/kit";
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
 import { ContextBadge } from '@/components/workspace/ContextBadge';
 import { HistoryPanel } from "@/components/workspace/HistoryPanel";
 import { useState, useEffect } from "react";
-import { CheckCircle, Loader2, Film, Tag } from "lucide-react";
+import { CheckCircle, Film, Tag } from "lucide-react";
 import { saveGenerationHistory, checkQuota } from '@/lib/history';
 import { notify } from '@/components/ui/feedback';
 import { useGenerationPage } from '@/hooks/useGenerationPage';
@@ -336,6 +337,8 @@ export default function ReviewPage() {
   const drift = result && !isGenerating && draftContent.trim() ? reviewDrift(draftContent, result) : null;
   return (
     <WorkspaceLayout
+      // 生成按钮在表单卡吸底区（2026-11-23 界面还原阶段 4，设计稿 T2）
+      footer={<GenerateFooter onClick={handleGenerate} disabled={autoSetup.preparing || contextLoading || !draftContent.trim()} busy={isGenerating} busyLabel="审稿中…" label="开始审稿优化" note="生成成功才扣 1 次" />}
       sidebar={
         <>
           <GenerationTaskNotice state={generation} />
@@ -539,24 +542,6 @@ export default function ReviewPage() {
               </div>
             </Field>
           </CollapsibleSection>
-
-          <button
-            onClick={handleGenerate}
-            disabled={autoSetup.preparing || contextLoading || isGenerating || !draftContent.trim()}
-            className={GENERATE_BTN}
-          >
-            {isGenerating ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                审稿中…
-              </>
-            ) : (
-              <>
-                <CheckCircle className="h-4 w-4" />
-                开始审稿优化
-              </>
-            )}
-          </button>
         </>
       }
     >

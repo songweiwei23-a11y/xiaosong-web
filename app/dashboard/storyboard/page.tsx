@@ -22,8 +22,9 @@ import { buildContextBlock } from "@/lib/creator-context";
 import ContinuousDialog from "@/components/ContinuousDialog";
 import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
-import { SELECT_CLS, TEXTAREA_CLS, GENERATE_BTN, SECONDARY_BTN } from "@/components/form/controls";
+import { SELECT_CLS, TEXTAREA_CLS, SECONDARY_BTN } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
+import { GenerateFooter } from "@/components/kit";
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
 import { ContextBadge } from '@/components/workspace/ContextBadge';
@@ -31,7 +32,7 @@ import { HistoryPanel } from "@/components/workspace/HistoryPanel";
 import { useState, useEffect, useMemo } from "react";
 import { saveGenerationHistory, checkQuota } from '@/lib/history';
 import { useRouter } from "next/navigation";
-import { Film, Loader2, Sparkles, Wand2, Tag } from "lucide-react";
+import { Film, Loader2, Wand2, Tag } from "lucide-react";
 import { notify } from '@/components/ui/feedback';
 import { useGenerationPage } from '@/hooks/useGenerationPage';
 import { useRestoreLastResult } from '@/hooks/useRestoreLastResult';
@@ -343,6 +344,8 @@ ${CONTENT_TYPES.map((t) => `- ${t.value}：${t.label}，${t.desc}`).join("\n")}
 
   return (
     <WorkspaceLayout
+      // 生成按钮在表单卡吸底区（2026-11-23 界面还原阶段 4，设计稿 T2）
+      footer={<GenerateFooter onClick={handleGenerate} disabled={autoSetup.preparing || contextLoading || !scriptContent.trim()} busy={isGenerating} busyLabel="生成中…" label="生成分镜脚本" note="生成成功才扣 1 次" />}
       sidebar={
         <>
           <GenerationTaskNotice state={generation} />
@@ -507,24 +510,6 @@ ${CONTENT_TYPES.map((t) => `- ${t.value}：${t.label}，${t.desc}`).join("\n")}
             </Field>
           </CollapsibleSection>
           )}
-
-          <button
-            onClick={handleGenerate}
-            disabled={autoSetup.preparing || contextLoading || isGenerating || !scriptContent.trim()}
-            className={GENERATE_BTN}
-          >
-            {isGenerating ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                生成中…
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-4 w-4" />
-                生成分镜脚本
-              </>
-            )}
-          </button>
         </>
       }
     >

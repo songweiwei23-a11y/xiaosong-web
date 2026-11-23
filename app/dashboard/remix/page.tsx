@@ -9,11 +9,12 @@ import { resolveCreationSettings, mergeCreationSettings, settingsForResult, crea
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Loader2, Shuffle, Wand2 } from "lucide-react";
+import { Loader2, Shuffle } from "lucide-react";
 import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
-import { INPUT_CLS, TEXTAREA_CLS, GENERATE_BTN, chipCls } from "@/components/form/controls";
+import { INPUT_CLS, TEXTAREA_CLS, chipCls } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
+import { GenerateFooter } from "@/components/kit";
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
 import { HistoryPanel } from "@/components/workspace/HistoryPanel";
@@ -332,6 +333,8 @@ export default function RemixPage() {
 
   return (
     <WorkspaceLayout
+      // 生成按钮在表单卡吸底区（2026-11-23 界面还原阶段 4，设计稿 T2）
+      footer={<GenerateFooter onClick={start} disabled={autoSetup.preparing || ctxLoading} busy={running} busyLabel="二创中…" label="开始二创" note="生成成功才扣 1 次" />}
       sidebar={
         <>
           <GenerationTaskNotice state={generation} />
@@ -519,11 +522,6 @@ export default function RemixPage() {
               <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className={TEXTAREA_CLS} placeholder="例如：老板不想出镜；想推新上的烤鱼" />
             </Field>
           </CollapsibleSection>
-
-          <button type="button" onClick={start} disabled={autoSetup.preparing || ctxLoading || running} className={GENERATE_BTN}>
-            {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
-            {running ? "二创中…" : "开始二创"}
-          </button>
         </>
       }
     >

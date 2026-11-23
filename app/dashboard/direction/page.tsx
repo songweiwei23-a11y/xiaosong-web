@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Compass, Loader2, Wand2 } from "lucide-react";
+import { Compass, Loader2 } from "lucide-react";
 import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
-import { INPUT_CLS, TEXTAREA_CLS, GENERATE_BTN, chipCls } from "@/components/form/controls";
+import { INPUT_CLS, TEXTAREA_CLS, chipCls } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
+import { GenerateFooter } from "@/components/kit";
 import { AccountUpdatesPanel } from "@/components/workspace/AccountUpdatesPanel";
 import { MaterialLibraryPanel } from "@/components/workspace/MaterialLibraryPanel";
 import { PageHeader } from "@/components/workspace/PageHeader";
@@ -210,6 +211,8 @@ export default function DirectionPage() {
 
   return (
     <WorkspaceLayout
+      // 生成按钮在表单卡吸底区（2026-11-23 界面还原阶段 4，设计稿 T2）
+      footer={<GenerateFooter onClick={start} disabled={ctxLoading} busy={running} busyLabel="正在想方向…" label="出方向和思路" note="生成成功才扣 1 次" />}
       sidebar={
         <>
           <PageHeader title="创作方向" subtitle="告诉 AI 你拍视频是为了什么，它按你的档案把方向和思路铺开，再推荐一个最好的" />
@@ -289,11 +292,6 @@ export default function DirectionPage() {
               </Field>
             )}
           </CollapsibleSection>
-
-          <button type="button" onClick={start} disabled={ctxLoading || running} className={GENERATE_BTN}>
-            {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
-            {running ? "正在想方向…" : "出方向和思路"}
-          </button>
         </>
       }
     >

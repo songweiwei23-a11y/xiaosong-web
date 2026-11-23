@@ -24,8 +24,9 @@ import { buildContextBlock } from "@/lib/creator-context";
 import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
 import { CoverMaker } from "@/components/cover/CoverMaker";
-import { INPUT_CLS, TEXTAREA_CLS, GENERATE_BTN, SECONDARY_BTN } from "@/components/form/controls";
+import { INPUT_CLS, TEXTAREA_CLS, SECONDARY_BTN } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
+import { GenerateFooter } from "@/components/kit";
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
 import { ContextBadge } from '@/components/workspace/ContextBadge';
@@ -33,7 +34,7 @@ import { HistoryPanel } from "@/components/workspace/HistoryPanel";
 import { useState, useEffect } from "react";
 import { saveGenerationHistory, checkQuota } from '@/lib/history';
 import { readDifyStream, FINISHING_NOTE } from '@/lib/sse-stream';
-import { Sparkles, Loader2, Tag } from "lucide-react";
+import { Tag } from "lucide-react";
 import { notify, confirmDialog } from '@/components/ui/feedback';
 import { postSafely } from '@/lib/safe-post';
 
@@ -301,6 +302,8 @@ export default function TitlePage() {
 
   return (
     <WorkspaceLayout
+      // 生成按钮在表单卡吸底区（2026-11-23 界面还原阶段 4，设计稿 T2）
+      footer={<GenerateFooter onClick={handleGenerate} disabled={autoSetup.preparing || contextLoading || !topic.trim()} busy={isGenerating} busyLabel="生成中…" label="生成标题" note="生成成功才扣 1 次" />}
       sidebar={
         <>
           <GenerationTaskNotice state={generation} />
@@ -450,24 +453,6 @@ export default function TitlePage() {
           <CollapsibleSection title="封面图（本地生成，不花钱）" defaultOpen={false}>
             <CoverMaker initialTitle={topic} />
           </CollapsibleSection>
-
-          <button
-            onClick={handleGenerate}
-            disabled={autoSetup.preparing || contextLoading || isGenerating || !topic.trim()}
-            className={GENERATE_BTN}
-          >
-            {isGenerating ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                生成中…
-              </>
-            ) : (
-              <>
-                <Sparkles className="h-4 w-4" />
-                生成标题
-              </>
-            )}
-          </button>
         </>
       }
     >
