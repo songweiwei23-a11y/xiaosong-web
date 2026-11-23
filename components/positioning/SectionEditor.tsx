@@ -37,6 +37,10 @@ interface Props {
   onSave: (next: string) => Promise<boolean>
 }
 
+/** 六维卡片「改这条」发的事件（detail = 小节 key）和编辑区的锚点 */
+export const EDIT_SECTION_EVENT = "kaiwu:edit-positioning-section"
+export const SECTION_EDITOR_ANCHOR = "positioning-section-editor"
+
 export function SectionEditor({ content, profileId, profileSummary, userDirection, onSave }: Props) {
   const parsed = parsePositioning(content)
   const [open, setOpen] = useState<string | null>(null)
@@ -56,6 +60,20 @@ export function SectionEditor({ content, profileId, profileSummary, userDirectio
       setNote('')
     } catch { setOpen(null) }
   }, [draftSectionKey])
+
+  // 结果区六维卡片上的「改这条」（2026-11-23 界面还原阶段 5）：打开那一节并滚过来
+  useEffect(() => {
+    const onEdit = (e: Event) => {
+      const key = (e as CustomEvent<string>).detail
+      if (!SECTIONS.some((s) => s.key === key)) return
+      setOpen(key)
+      setDraft(parsePositioning(content)[key] || '')
+      setNote('')
+      requestAnimationFrame(() => document.getElementById(SECTION_EDITOR_ANCHOR)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    }
+    window.addEventListener(EDIT_SECTION_EVENT, onEdit)
+    return () => window.removeEventListener(EDIT_SECTION_EVENT, onEdit)
+  }, [content])
 
   const present = SECTIONS.filter((s) => parsed[s.key]?.trim())
   if (present.length === 0) return null
@@ -130,7 +148,7 @@ export function SectionEditor({ content, profileId, profileSummary, userDirectio
   }
 
   return (
-    <div className="glass-panel mt-6 rounded-2xl p-4 sm:p-6">
+    <div id={SECTION_EDITOR_ANCHOR} className="glass-panel mt-6 scroll-mt-4 rounded-[20px] p-4 sm:p-6">
       <GenerationTaskNotice state={generation} />
       <div className="mb-4">
         <h2 className="text-[15px] font-semibold text-foreground">逐节调整</h2>

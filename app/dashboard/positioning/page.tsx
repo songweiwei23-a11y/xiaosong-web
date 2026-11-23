@@ -1,5 +1,7 @@
 "use client";
 
+import { PositioningCards } from "@/components/results/ResultCards";
+import { parsePositioningCards } from "@/lib/result-cards";
 import { useGenerationTask } from '@/hooks/useGenerationTask';
 import { GenerationTaskNotice } from '@/components/workspace/GenerationTaskNotice';
 import { formatRelativeTime } from "@/lib/script-result-utils";
@@ -657,6 +659,8 @@ export default function PositioningPage() {
           isGenerating={isGenerating}
           finishing={finishing}
           title={viewMode === "summary" ? "选题摘要" : "定位方案"}
+          // 一句话定位 + 六维卡片（设计稿 PagePositioning）；摘要视图和拆不出来的照旧文档卡
+          renderBody={viewMode === "summary" ? undefined : (view) => (parsePositioningCards(view) ? <PositioningCards view={view} canEdit={!!editTarget} /> : null)}
           flowContext={bridge.flowContext(result)}
           showStats={false}
           emptyIcon={Target}

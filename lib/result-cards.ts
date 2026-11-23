@@ -253,3 +253,74 @@ export function dealReasonNotes(view: string): Map<string, string> {
   }
   return notes;
 }
+
+/* ---------------- 账号定位（六维） ---------------- */
+
+import { parsePositioning, SECTIONS as POSITIONING_SECTIONS } from './positioning-sections';
+
+export interface DimensionData { key: string; name: string; conclusion: string; reason: string | null; body: string }
+
+/** 每一维取哪个字段当结论、哪个当理由（lib/positioning-standards 的必写项） */
+const DIM_FIELDS: Record<string, [string[], string[]]> = {
+  persona: [['人设标签句'], ['验证', '用了哪个入口']],
+  audience: [['一句话画像'], ['为什么是他们、不是另一批', '他们心里真正在想什么']],
+  content: [['长期提供什么价值'], ['内容方向', '主力形式']],
+  presentation: [['主要形式'], ['产能', '在哪拍']],
+  tone: [['气质关键词'], ['正向匹配还是有意反差']],
+  monetize: [['卖什么', '卖什么** + **客单价区间'], ['成交路径', '最缺的信任证据是什么']],
+};
+const DIM_KEYS = Object.keys(DIM_FIELDS);
+
+/** 第一条「- **字段**：内容」的内容；没有字段行就取第一行正文 */
+function firstValue(body: string): string | null {
+  const f = Object.values(bulletFields(body)).find((v) => v.trim());
+  if (f) return f;
+  return body.split('\n').map((l) => l.replace(/^[\s>*-]+/, '').replace(/\*\*/g, '').trim()).find(Boolean) ?? null;
+}
+
+/**
+ * 账号定位（设计稿 PagePositioning）：一句话定位 + 六维卡片（人设、用户、内容、呈现、风格、变现）。
+ * 快速版只有前三维，有几维出几张。认不出人设定位或总共不到三维时返回 null，照旧文档卡。
+ * 其余小节（核心结论、先说这一行、差异化、五件套……）按原顺序拼回去，留给文档卡。
+ */
+export function parsePositioningCards(view: string): { oneline: string | null; dims: DimensionData[]; rest: string } | null {
+  return memo(`positioning:${view}`, () => {
+    const parsed = parsePositioning(view);
+    const dims: DimensionData[] = [];
+    for (const key of DIM_KEYS) {
+      const body = parsed[key]?.trim();
+      if (!body) continue;
+      const f = bulletFields(body);
+      const [concKeys, reasonKeys] = DIM_FIELDS[key];
+      const conclusion = concKeys.map((k) => f[k]).find(Boolean) || firstValue(body);
+      if (!conclusion) continue;
+      dims.push({
+        key,
+        name: POSITIONING_SECTIONS.find((s) => s.key === key)?.label ?? key,
+        conclusion,
+        reason: reasonKeys.map((k) => f[k]).find(Boolean) ?? null,
+        body,
+      });
+    }
+    if (dims.length < 3 || !dims.some((d) => d.key === 'persona')) return null;
+    const onelineRaw = parsed.oneline?.trim() ?? '';
+    const oneline = onelineRaw ? onelineRaw.split('\n').map((l) => l.replace(/^[\s>*-]+/, '').replace(/\*\*/g, '').trim()).find(Boolean) ?? null : null;
+    // 其余部分：从原文里把一句话定位和做成卡片的几维剪掉，剩下的原样保留（认不出的小节也不丢）
+    const cut = new Set(['oneline', ...dims.map((d) => d.key)]);
+    const defs = POSITIONING_SECTIONS.filter((s) => cut.has(s.key));
+    const kept: string[] = [];
+    let skipLevel = 0;
+    for (const line of view.split('\n')) {
+      const h = line.match(/^(#{1,4})\s+(.+)$/);
+      if (h) {
+        const level = h[1].length;
+        if (skipLevel && level <= skipLevel) skipLevel = 0;
+        if (!skipLevel && defs.some((d) => d.match.test(h[2]) && level === d.level)) { skipLevel = level; continue; }
+      }
+      if (!skipLevel) kept.push(line);
+    }
+    // 「六维地基」空标题、整份方案的大标题（# 🎯 账号定位方案，工具条上已经写了）不再重复
+    const rest = kept.join('\n').replace(/^#{1,3}\s*六维地基\s*$/m, '').replace(/^\s*#\s+[^\n]*账号定位方案[^\n]*\n/, '').replace(/\n{3,}/g, '\n\n').trim();
+    return { oneline, dims, rest };
+  });
+}

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowRight, CheckCircle2, FileText, FileUp, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, FileText, FileUp, Loader2, RotateCcw, X } from "lucide-react";
 import { MAX_SOURCE_CHARS, MIN_SOURCE_CHARS, type Extraction, type Revision } from "@/lib/interview-import";
 import { cleanTranscript, renderMinutes } from "@/lib/interview-minutes";
 import { MinutesPanel } from "@/components/interview/MinutesPanel";
@@ -27,6 +27,10 @@ async function fileToBase64(file: File): Promise<string> {
 }
 import { notifyGenerated } from "@/lib/upgrade";
 import { setActiveProfileId } from "@/lib/active-profile";
+import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
+import { PageHeader } from "@/components/workspace/PageHeader";
+import { GenerateFooter } from "@/components/kit";
+import { EmptyState } from "@/components/workspace/EmptyState";
 import { invalidateCreatorContext } from "@/hooks/useCreatorContext";
 import { notify } from "@/components/ui/feedback";
 import {
@@ -277,108 +281,122 @@ export default function InterviewPage() {
     setFile(null);
   };
 
+  // 2026-11-23 界面还原阶段 5（设计稿 P0Interview）：左栏前采记录 + 吸底「开始提取」，右栏历史 / 整理中 / 档案草稿核对 / 写好了
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 sm:px-8 sm:py-9">
-      <header>
-        <h1 className="text-[26px] font-semibold tracking-tight text-foreground sm:text-[28px]">前采建档</h1>
-        <p className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground">
-          把前采记录贴进来，AI 帮你把客户的信息填进账号档案——每一项都标出原文依据，你确认了才写入。
-          档案越准，账号定位越准。
-        </p>
-      </header>
+    <WorkspaceLayout
+      formTitle="前采记录"
+      footer={step === "input" ? (
+        <GenerateFooter
+          onClick={start}
+          disabled={!canStart}
+          label="开始提取"
+          note="用一次「前采建档」次数，大约一分钟（提取 + 逐项核对）。手机号、身份证号不会进档案"
+        />
+      ) : undefined}
+      sidebar={
+        <>
+          <PageHeader title="前采建档" subtitle="把前采记录贴进来，AI 帮你把客户的信息填进账号档案——每一项都标出原文依据，你确认了才写入。档案越准，账号定位越准" />
+          {step === "input" ? (
+            <>
+      <div>
+        <label className="mb-2 block text-[13px] font-medium text-foreground">写进哪个档案</label>
+        <select
+          value={target}
+          onChange={(e) => setTarget(e.target.value)}
+          className="w-full rounded-xl border border-border bg-background/50 px-3.5 py-2.5 text-[13.5px] text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+        >
+          <option value={NEW}>新建一个档案</option>
+          {profiles.map((p) => (
+            <option key={p.id} value={p.id}>
+              补充到「{String(p.profile_name || "未命名")}」
+            </option>
+          ))}
+        </select>
+        {existing && <p className="mt-1.5 text-[12.5px] text-muted-foreground">原来填过的不会被直接覆盖：和档案不一样的地方，下一步由你来选。</p>}
+      </div>
 
-      {step === "input" && (
-        <div className="mt-6 space-y-5">
-          <div>
-            <label className="mb-2 block text-[13px] font-medium text-foreground">写进哪个档案</label>
-            <select
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-              className="w-full rounded-xl border border-border bg-background/50 px-3.5 py-2.5 text-[13.5px] text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-            >
-              <option value={NEW}>新建一个档案</option>
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  补充到「{String(p.profile_name || "未命名")}」
-                </option>
-              ))}
-            </select>
-            {existing && <p className="mt-1.5 text-[12.5px] text-muted-foreground">原来填过的不会被直接覆盖：和档案不一样的地方，下一步由你来选。</p>}
+      <div>
+        <div className="mb-2 flex items-center justify-between">
+          <label className="text-[13px] font-medium text-foreground">前采记录</label>
+          {!file && (
+            <span className={`text-[12px] tabular-nums ${chars > MAX_SOURCE_CHARS ? "text-destructive" : "text-muted-foreground"}`}>
+              {rawChars - chars > 20 ? `去掉时间戳、口癖后 ` : ""}{chars} / {MAX_SOURCE_CHARS} 字
+            </span>
+          )}
+        </div>
+
+        {file ? (
+          <div className="glass-panel flex items-center justify-between gap-3 rounded-xl px-4 py-3">
+            <span className="flex min-w-0 items-center gap-2 text-[13.5px] text-foreground">
+              <FileText className="h-4 w-4 shrink-0 text-primary" />
+              <span className="truncate">{file.name}</span>
+            </span>
+            <button type="button" onClick={() => setFile(null)} aria-label="移除文件" className="rounded-full p-1 text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground">
+              <X className="h-4 w-4" />
+            </button>
           </div>
+        ) : (
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={12}
+            placeholder={"把前采的问答、和客户的聊天记录、录音转写的文字直接粘贴进来。\n\n例如：\n问：店里主打什么？\n答：主打鲜切牛肉，每天早上六点现拉现切……"}
+            className="w-full rounded-xl border border-border bg-background/50 px-3.5 py-3 text-[13.5px] leading-relaxed text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+        )}
 
-          <div>
-            <div className="mb-2 flex items-center justify-between">
-              <label className="text-[13px] font-medium text-foreground">前采记录</label>
-              {!file && (
-                <span className={`text-[12px] tabular-nums ${chars > MAX_SOURCE_CHARS ? "text-destructive" : "text-muted-foreground"}`}>
-                  {rawChars - chars > 20 ? `去掉时间戳、口癖后 ` : ""}{chars} / {MAX_SOURCE_CHARS} 字
-                </span>
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <input
+            ref={fileInput}
+            type="file"
+            accept={ACCEPT}
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) setFile(f);
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-[13px] text-foreground hover:bg-foreground/[0.06]"
+          >
+            <FileUp className="h-4 w-4" /> 上传 Word / 文本文件
+          </button>
+          <span className="text-[12px] text-muted-foreground">支持 .docx、.txt。录音可以先用飞书妙记、讯飞听见转成文字再贴进来</span>
+        </div>
+      </div>
+
+      {error && <p className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-[13px] text-destructive">{error}</p>}
+            </>
+          ) : (
+            <div className="rounded-[14px] border border-border bg-foreground/[0.03] px-4 py-3 text-[12.5px] text-muted-foreground">
+              <p>{step === "working" ? "正在整理这份前采，做完会在右边逐项给你核对。" : step === "review" ? "右边是从这份前采里整理出的档案草稿，逐项核对后写入。" : "这份前采已经写进档案。"}</p>
+              {step !== "working" && (
+                <button type="button" onClick={restart} className="mt-2 inline-flex items-center gap-1 text-[12.5px] text-primary hover:underline">
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden />重新导入一份
+                </button>
               )}
             </div>
-
-            {file ? (
-              <div className="glass-panel flex items-center justify-between gap-3 rounded-xl px-4 py-3">
-                <span className="flex min-w-0 items-center gap-2 text-[13.5px] text-foreground">
-                  <FileText className="h-4 w-4 shrink-0 text-primary" />
-                  <span className="truncate">{file.name}</span>
-                </span>
-                <button type="button" onClick={() => setFile(null)} aria-label="移除文件" className="rounded-full p-1 text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground">
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ) : (
-              <textarea
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                rows={12}
-                placeholder={"把前采的问答、和客户的聊天记录、录音转写的文字直接粘贴进来。\n\n例如：\n问：店里主打什么？\n答：主打鲜切牛肉，每天早上六点现拉现切……"}
-                className="w-full rounded-xl border border-border bg-background/50 px-3.5 py-3 text-[13.5px] leading-relaxed text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-            )}
-
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <input
-                ref={fileInput}
-                type="file"
-                accept={ACCEPT}
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) setFile(f);
-                  e.target.value = "";
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => fileInput.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-[13px] text-foreground hover:bg-foreground/[0.06]"
-              >
-                <FileUp className="h-4 w-4" /> 上传 Word / 文本文件
-              </button>
-              <span className="text-[12px] text-muted-foreground">支持 .docx、.txt。录音可以先用飞书妙记、讯飞听见转成文字再贴进来</span>
-            </div>
-          </div>
-
-          {error && <p className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-[13px] text-destructive">{error}</p>}
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={start}
-              disabled={!canStart}
-              className="brand-gradient inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-[14px] font-semibold text-white disabled:opacity-50"
-            >
-              <Sparkles className="h-4 w-4" /> 开始提取
-            </button>
-            <span className="text-[12px] text-muted-foreground">用一次「前采建档」次数，大约一分钟（提取 + 逐项核对）。手机号、身份证号不会进档案</span>
-          </div>
-
+          )}
+        </>
+      }
+    >
+      {step === "input" && (
+        <>
           <InterviewHistory refreshKey={historyKey} profileNames={profileNames} onOpen={openHistory} />
-        </div>
+          <EmptyState
+            icon={FileText}
+            title="档案草稿会出现在这里"
+            hint="每一项都标出前采原文的出处，你逐项确认了才写进档案"
+            tips={["几千字一两分钟；几万字的长录音要分段整理，可能要五六分钟", "原来填过的不会被直接覆盖，不一样的地方由你来选"]}
+          />
+        </>
       )}
 
       {step === "working" && (
-        <div className="glass-panel mt-6 flex flex-col items-center rounded-2xl px-6 py-14 text-center">
+        <div className="glass-panel flex flex-col items-center rounded-[20px] px-6 py-14 text-center">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
           <p className="mt-4 text-[15px] font-medium text-foreground">{STAGES[Math.min(STAGES.length - 1, Math.floor(elapsed / 14))]}</p>
           <p className="mt-1.5 text-[12.5px] tabular-nums text-muted-foreground">已用 {elapsed} 秒。先整理前采纪要再提取档案：几千字一两分钟，几万字的长录音要分段整理，可能要五六分钟。可以先去别的页面，做完会存进这里的历史记录</p>
@@ -386,7 +404,7 @@ export default function InterviewPage() {
       )}
 
       {step === "review" && extraction && (
-        <div className="mt-6 space-y-5">
+        <div className="space-y-5">
           <div className="glass-panel rounded-2xl p-4 sm:p-5">
             {/* 产品方定的顺序：先核对 → 核对没问题、跟 AI 改完 → 再写入建档 */}
             <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px]">
@@ -552,7 +570,7 @@ export default function InterviewPage() {
       )}
 
       {step === "done" && saved && (
-        <div className="mt-6 space-y-5">
+        <div className="space-y-5">
           <div className="glass-panel rounded-2xl p-5 sm:p-6">
             <div className="flex items-center gap-2.5">
               <CheckCircle2 className="h-6 w-6 text-emerald-500" />
@@ -576,6 +594,6 @@ export default function InterviewPage() {
           {extraction && extraction.missing.length > 0 && <MissingList missing={extraction.missing} />}
         </div>
       )}
-    </div>
+    </WorkspaceLayout>
   );
 }

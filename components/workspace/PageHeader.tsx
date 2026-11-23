@@ -5,12 +5,13 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import {
   Award, BarChart3, BookOpen, CalendarRange, Check, CheckCircle, CircleHelp, Clapperboard, Clock, Compass,
-  FileText, Film, Lightbulb, Shuffle, Sparkles, Tag, Target,
+  FileText, Film, LayoutGrid, Lightbulb, Mic, ScrollText, Shuffle, Sparkles, Stethoscope, Tag, Target, Wallet,
 } from "lucide-react";
 import { CREATION_FLOW, creationStepOf } from "@/lib/creation-chain";
 import { stageRoute } from "@/lib/resume";
 import { remainingFor, useShellStatus } from "@/components/shell/shellStatus";
 import { openHistoryPanel, useBannerSlot, useHistoryInfo } from "./workspaceContext";
+import { useSetupProgress } from "@/hooks/useSetupProgress";
 
 /**
  * 工作区页面的标题头。
@@ -39,6 +40,11 @@ const PAGE_ICONS: Record<string, React.ReactNode> = {
   "/dashboard/breakdown": <Clapperboard className={ICON_CLASS} aria-hidden />,
   "/dashboard/remix": <Shuffle className={ICON_CLASS} aria-hidden />,
   "/dashboard/positioning": <Target className={ICON_CLASS} aria-hidden />,
+  "/dashboard/business-positioning": <Wallet className={ICON_CLASS} aria-hidden />,
+  "/dashboard/content-positioning": <LayoutGrid className={ICON_CLASS} aria-hidden />,
+  "/dashboard/creative-brief": <ScrollText className={ICON_CLASS} aria-hidden />,
+  "/dashboard/industry-advice": <Stethoscope className={ICON_CLASS} aria-hidden />,
+  "/dashboard/interview": <Mic className={ICON_CLASS} aria-hidden />,
   "/dashboard/deal-reason": <Award className={ICON_CLASS} aria-hidden />,
   "/dashboard/knowledge": <BookOpen className={ICON_CLASS} aria-hidden />,
   "/dashboard/help": <CircleHelp className={ICON_CLASS} aria-hidden />,
@@ -58,9 +64,23 @@ const PAGE_FEATURE: Record<string, string> = {
   // 内容规划和创作方向共用一项额度（lib/task-type）
   "/dashboard/content-plan": "direction",
   "/dashboard/positioning": "positioning",
+  // 定位这一族（深挖、简报、行业建议）共用账号定位的额度（lib/task-type）
+  "/dashboard/business-positioning": "positioning",
+  "/dashboard/content-positioning": "positioning",
+  "/dashboard/creative-brief": "positioning",
+  "/dashboard/industry-advice": "positioning",
+  "/dashboard/interview": "interview",
   "/dashboard/deal-reason": "dealReason",
   "/dashboard/knowledge": "knowledge",
 };
+
+/**
+ * 地基三步（设计稿 PagePositioning 横幅下排，2026-11-23 阶段 5）：个人档案 → 账号定位 → 创作简报。
+ * 在这几页（和定位的两个深挖页）横幅下面画，做过的打勾、本页高亮、第一个没做的标「下一步」。
+ */
+const FOUNDATION_PAGES = new Set(["/dashboard/positioning", "/dashboard/creative-brief", "/dashboard/business-positioning", "/dashboard/content-positioning"]);
+const FOUNDATION_NAMES: Record<string, string> = { profile: "个人档案", positioning: "账号定位", brief: "创作简报" };
+const FOUNDATION_HREF: Record<string, string> = { profile: "/dashboard/profiles", positioning: "/dashboard/positioning", brief: "/dashboard/creative-brief" };
 
 export function PageHeader({
   title,
@@ -77,6 +97,9 @@ export function PageHeader({
 }) {
   const pathname = usePathname();
   const slot = useBannerSlot();
+  const { steps: setup } = useSetupProgress();
+  const showFoundation = !!pathname && FOUNDATION_PAGES.has(pathname) && setup.length > 0;
+  const nextSetup = setup.find((s) => !s.done)?.key;
   const shell = useShellStatus();
   const historyInfo = useHistoryInfo();
 
@@ -110,6 +133,31 @@ export function PageHeader({
           {action && <div className="hero-action shrink-0">{action}</div>}
         </div>
       </div>
+
+      {showFoundation && (
+        <nav aria-label="地基三步" className="mt-4 flex flex-wrap items-center gap-1.5">
+          {setup.map((s, i) => {
+            const here = FOUNDATION_HREF[s.key] === pathname;
+            const tag = here ? "本页" : s.key === nextSetup ? "下一步" : null;
+            return (
+              <span key={s.key} className="flex items-center gap-1.5">
+                {i > 0 && <span aria-hidden className="h-px w-2.5 bg-white/35 sm:w-3.5" />}
+                <Link
+                  href={FOUNDATION_HREF[s.key]}
+                  aria-current={here ? "step" : undefined}
+                  className={`flex h-[30px] items-center gap-1.5 rounded-[10px] px-2.5 text-[12px] transition-colors ${
+                    here ? "hero-btn" : s.done ? "bg-white/[0.14] text-white hover:bg-white/25" : "bg-white/[0.08] text-white/75 hover:bg-white/[0.16] hover:text-white"
+                  }`}
+                >
+                  {s.done ? <Check className="h-[13px] w-[13px]" strokeWidth={2.6} aria-hidden /> : <span className="tabular-nums">{s.index}</span>}
+                  第 {s.index} 步{tag ? ` · ${tag}` : ""} · {FOUNDATION_NAMES[s.key] ?? s.title}
+                  {s.done && <span className={here ? "font-bold" : "text-white/80"}>· 已完成</span>}
+                </Link>
+              </span>
+            );
+          })}
+        </nav>
+      )}
 
       {current && (
         <nav aria-label="创作主线" className="mt-4 flex flex-wrap items-center gap-1.5">

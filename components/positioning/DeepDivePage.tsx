@@ -24,6 +24,13 @@ import { postSafely } from '@/lib/safe-post'
 import { resolveMix, mixPromptBlock, type MixSetting } from '@/lib/content-mix'
 import { taboosPromptBlock } from '@/lib/taboos'
 import { ContentMixBar } from '@/components/workspace/ContentMix'
+import { Target } from 'lucide-react'
+import { WorkspaceLayout } from '@/components/workspace/WorkspaceLayout'
+import { PageHeader } from '@/components/workspace/PageHeader'
+import { EmptyState } from '@/components/workspace/EmptyState'
+import { CollapsibleSection } from '@/components/form/CollapsibleSection'
+import { TEXTAREA_CLS } from '@/components/form/controls'
+import { GenerateFooter } from '@/components/kit'
 
 /**
  * 商业定位 / 内容定位 的共用页面。
@@ -255,140 +262,129 @@ export function DeepDivePage({ focus, taskType, title, subtitle, bullets, genera
     }
   }
 
+  // 2026-11-23 界面还原阶段 5：换成创作板块共用的骨架（通栏横幅 + 地基三步、左栏「这次依据」白卡 + 吸底生成、右栏文档卡）
   return (
-    <div className="min-h-screen bg-background py-8">
-      <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-        <GenerationTaskNotice state={generation} />
-        <div className="mb-6">
-          <h1 className="text-2xl font-semibold text-foreground">{title}</h1>
-          <p className="mt-2 text-[13px] text-muted-foreground">{subtitle}</p>
-        </div>
+    <WorkspaceLayout
+      formNote={baseline ? '已读到账号定位，在它的基础上深挖' : undefined}
+      footer={
+        <GenerateFooter
+          onClick={generate}
+          disabled={loadingCtx || !baseline}
+          busy={isGenerating}
+          busyLabel={`${generatingHint} 已用 ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`}
+          label={`生成${title}方案`}
+          // 实测：首字约 16 秒，全文约 5 分钟（见下面生成中的说明）；和账号定位同一项额度，生成成功才扣
+          note="全文大约 5 分钟 · 生成成功才扣 1 次（账号定位额度）"
+        />
+      }
+      sidebar={
+        <>
+          <PageHeader title={title} subtitle={subtitle} />
+          <GenerationTaskNotice state={generation} />
 
-        <div className="glass-panel mb-6 rounded-2xl p-4 sm:p-6">
-          <ul className="mb-5 space-y-1.5">
-            {bullets.map((b) => (
-              <li key={b} className="text-[13px] text-muted-foreground">
-                · {b}
-              </li>
-            ))}
-          </ul>
-
-          {/* 用哪个档案、有没有地基，必须让用户一眼看见——
-              否则生成完才发现用错了档案，白等三分钟 */}
-          <div className="mb-5 space-y-2 rounded-xl border border-border bg-foreground/[0.03] p-4 text-[12.5px]">
+          {/* 用哪个档案、有没有地基，必须让用户一眼看见——否则生成完才发现用错了档案，白等三分钟 */}
+          <div className="rounded-[14px] border border-border bg-foreground/[0.03] px-4 py-3 text-[12.5px]">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-[13px] font-semibold text-foreground">这次依据</span>
+              {profile && (
+                <button onClick={() => router.push(`/dashboard/profiles/${profile.id}/edit`)} className="text-[12px] text-primary hover:underline">
+                  改档案 ›
+                </button>
+              )}
+            </div>
             {loadingCtx ? (
               <p className="text-muted-foreground">正在读取档案…</p>
             ) : !profile ? (
               <p className="text-destructive">
                 还没有账号档案。
-                <button onClick={() => router.push('/dashboard/profiles/new')} className="ml-1 underline">
-                  去创建
-                </button>
+                <button onClick={() => router.push('/dashboard/profiles/new')} className="ml-1 underline">去创建</button>
               </p>
             ) : (
-              <>
-                <p className="text-foreground">
-                  当前档案：<span className="font-medium">{asText(profile.profile_name, '未命名')}</span>
-                  <button
-                    onClick={() => router.push(`/dashboard/profiles/${profile.id}/edit`)}
-                    className="ml-2 text-primary underline"
-                  >
-                    编辑档案
-                  </button>
-                </p>
-                {baseline ? (
-                  <p className="text-emerald-500">
-                    已读到这个号的账号定位，会在它的基础上往下深挖 ✓
-                  </p>
-                ) : (
-                  <p className="text-amber-500">
-                    还没有账号定位，先做好账号定位，才能在它的基础上深挖。
-                    <button
-                      onClick={() => router.push('/dashboard/positioning')}
-                      className="ml-1 underline"
-                    >
-                      去做账号定位
-                    </button>
-                  </p>
-                )}
-              </>
+              <dl className="space-y-1.5">
+                <div className="flex gap-3"><dt className="w-14 shrink-0 text-muted-foreground">档案</dt><dd className="min-w-0 font-medium text-foreground">{asText(profile.profile_name, '未命名')}</dd></div>
+                <div className="flex gap-3">
+                  <dt className="w-14 shrink-0 text-muted-foreground">账号定位</dt>
+                  <dd className="min-w-0">
+                    {baseline ? (
+                      <span className="text-emerald-600 dark:text-emerald-400">已读到，会在它的基础上往下深挖 ✓</span>
+                    ) : (
+                      <span className="text-amber-600 dark:text-amber-400">
+                        还没有，先做好账号定位才能深挖
+                        <button onClick={() => router.push('/dashboard/positioning')} className="ml-1 underline">去做账号定位</button>
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              </dl>
             )}
           </div>
 
-          <label className="mb-2 block text-[13px] font-medium text-foreground">补充说明（选填）</label>
-          {handoffFrom && <p className="mb-2 text-[12px] text-primary">已带入来自「{handoffFrom}」的内容，直接点生成就会一并纳入分析</p>}
-          <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            rows={3}
-            placeholder="这次特别想解决什么？比如：想把客单价提上去、只做同城、想先跑通团购"
-            className="w-full rounded-xl border border-border bg-background/50 px-3.5 py-2.5 text-[13px] text-foreground placeholder:text-muted-foreground/70 transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-          />
-          {/* 方案里的内容配比按它写 */}
-          <ContentMixBar className="mt-3" profile={profile} override={mixOverride} onOverride={setMixOverride} goal={notes} />
+          <CollapsibleSection title="这份方案会给你" numbered={false}>
+            <ul className="space-y-1.5">
+              {bullets.map((b) => (
+                <li key={b} className="text-[12.5px] leading-relaxed text-muted-foreground">· {b}</li>
+              ))}
+            </ul>
+          </CollapsibleSection>
 
-          <button
-            onClick={generate}
-            disabled={isGenerating || loadingCtx || !baseline}
-            className="mt-4 w-full rounded-xl bg-primary py-2.5 text-[13.5px] font-medium text-primary-foreground disabled:opacity-50"
-          >
-            {isGenerating
-              ? `${generatingHint} 已用 ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`
-              : `生成${title}方案`}
-          </button>
+          <CollapsibleSection title="补充说明" hint="选填">
+            {handoffFrom && <p className="text-[12px] text-primary">已带入来自「{handoffFrom}」的内容，直接点生成就会一并纳入分析</p>}
+            <textarea
+              aria-label="补充说明"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={3}
+              placeholder="这次特别想解决什么？比如：想把客单价提上去、只做同城、想先跑通团购"
+              className={TEXTAREA_CLS}
+            />
+            {/* 方案里的内容配比按它写 */}
+            <ContentMixBar profile={profile} override={mixOverride} onOverride={setMixOverride} goal={notes} />
+          </CollapsibleSection>
 
           {isGenerating && (
-            <p className="mt-2 text-center text-[12px] text-muted-foreground">
+            <p className="text-center text-[12px] text-muted-foreground">
               {/* 实测：首字约 16 秒，全文约 5 分钟。数字别拍脑袋写，之前写成 40 秒是错的 */}
               这份方案要过一遍知识库再逐段写，全文大约 5 分钟。
               {elapsed < 20 ? '开头十几秒在检索知识库，屏幕上还不出字，是正常的。' : '已经在逐段写了，可以边看边等。'}
             </p>
           )}
-        </div>
-
-        {(result || isGenerating) && (
-          <div className="glass-panel rounded-2xl px-7 py-6">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold text-foreground">
-                {title}方案
-                {/* 标明这是存档，否则用户分不清看到的是刚跑的还是上次的 */}
-                {savedAt && !isGenerating && (
-                  <span className="ml-2 text-[11px] font-normal text-muted-foreground">
-                    {new Date(savedAt).toLocaleString('zh-CN', {
-                      month: 'numeric',
-                      day: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                    生成
-                  </span>
-                )}
-              </h2>
-              {result && !isGenerating && (
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => {
-                      navigator.clipboard?.writeText(result)
-                      notify('已复制')
-                    }}
-                    className="glass-panel rounded-lg px-3 py-1.5 text-[12px] text-foreground"
-                  >
-                    复制
-                  </button>
-                  <WordDownloadButton content={result} board={title} className="glass-panel inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[12px] text-foreground disabled:opacity-60" />
-                  <button
-                    onClick={() => setShowDialog(true)}
-                    className="glass-panel rounded-lg px-3 py-1.5 text-[12px] text-foreground"
-                  >
-                    继续对话
-                  </button>
-                </div>
-              )}
-            </div>
+        </>
+      }
+    >
+      {result || isGenerating ? (
+        <>
+          {/* 结果工具条（设计稿 T2/T3）：标题 + 生成时间 + 复制 / Word / 继续对话 */}
+          <div className="glass-panel flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-[20px] px-[18px] py-3.5">
+            <h2 className="text-[16px] font-semibold text-foreground">{title}方案</h2>
+            {/* 标明这是存档，否则用户分不清看到的是刚跑的还是上次的 */}
+            {savedAt && !isGenerating && (
+              <span className="text-[12px] text-muted-foreground">
+                {new Date(savedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 生成
+              </span>
+            )}
+            {isGenerating && <span className="rounded-full bg-primary/12 px-2.5 py-1 text-[11px] text-primary">创作中</span>}
+            {result && !isGenerating && (
+              <div className="ml-auto flex flex-wrap gap-2">
+                <button
+                  onClick={() => { navigator.clipboard?.writeText(result); notify('已复制') }}
+                  className="flex h-[34px] items-center rounded-[10px] border border-border bg-card/80 px-3 text-[12.5px] text-foreground hover:border-primary/40"
+                >
+                  复制
+                </button>
+                <WordDownloadButton content={result} board={title} className="flex h-[34px] items-center gap-1.5 rounded-[10px] border border-border bg-card/80 px-3 text-[12.5px] text-foreground hover:border-primary/40 disabled:opacity-60" />
+                <button
+                  onClick={() => setShowDialog(true)}
+                  className="flex h-[34px] items-center rounded-[10px] border border-border bg-card/80 px-3 text-[12.5px] text-foreground hover:border-primary/40"
+                >
+                  继续对话
+                </button>
+              </div>
+            )}
+          </div>
+          <article className="glass-panel rounded-[20px] px-4 py-5 sm:px-7 sm:py-6">
             <div
-              className="prose prose-slate dark:prose-invert max-w-none
+              className="kw-doc prose prose-slate dark:prose-invert max-w-none
                          prose-headings:tracking-tight prose-headings:font-semibold
-                         prose-h1:text-xl prose-h2:text-[17px] prose-h3:text-[15px]
                          prose-p:text-[14px] prose-p:leading-[1.85] prose-li:text-[14px]
                          prose-strong:text-foreground prose-hr:border-border/60"
             >
@@ -397,11 +393,13 @@ export function DeepDivePage({ focus, taskType, title, subtitle, bullets, genera
             {isGenerating && (
               <span className="ml-0.5 inline-block h-4 w-[2px] animate-pulse bg-primary align-middle" />
             )}
-            {/* 原来生成完只能「继续对话」，是断头路：内容定位里的选题方向、系列规划带不去出选题 */}
-            {result && !isGenerating && <div className="mt-5"><CreationLinks body={result} context={bridge.flowContext(result)} /></div>}
-          </div>
-        )}
-      </div>
+          </article>
+          {/* 原来生成完只能「继续对话」，是断头路：内容定位里的选题方向、系列规划带不去出选题 */}
+          {result && !isGenerating && <CreationLinks body={result} context={bridge.flowContext(result)} />}
+        </>
+      ) : (
+        <EmptyState icon={Target} title={`做好账号定位后，在它的基础上深挖${title}`} hint={subtitle} tips={bullets.slice(0, 3)} />
+      )}
 
       {showDialog && (
         <ContinuousDialog
@@ -412,7 +410,7 @@ export function DeepDivePage({ focus, taskType, title, subtitle, bullets, genera
           conversationId={conversationId}
         />
       )}
-    </div>
+    </WorkspaceLayout>
   )
 }
 

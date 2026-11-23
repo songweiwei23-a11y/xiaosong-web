@@ -2,14 +2,15 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { Bookmark, ChevronDown, ChevronRight, Loader2 } from "lucide-react";
+import { Bookmark, ChevronDown, ChevronRight, LayoutGrid, Loader2, Palette, UserRound, Users, Video, Wallet, type LucideIcon } from "lucide-react";
 import { Markdown } from "@/components/markdown";
 import { WordDownloadButton } from "@/components/ui/WordDownloadButton";
-import { Card, CheckBox, Tag, cx } from "@/components/kit";
+import { Card, CheckBox, DimensionCard, Tag, cx, type Tone } from "@/components/kit";
+import { EDIT_SECTION_EVENT } from "@/components/positioning/SectionEditor";
 import { useResultToolbarSlot } from "@/components/workspace/resultSlots";
 import { usePickFlow } from "@/components/workspace/usePickFlow";
 import type { CreationContext, CreationTarget } from "@/lib/creation-flow";
-import { dealReasonNotes, parseDirectionCards, parsePlanCards, parseReview, parseShotTable, parseTitleCards, type DealCardData } from "@/lib/result-cards";
+import { dealReasonNotes, parseDirectionCards, parsePlanCards, parsePositioningCards, parseReview, parseShotTable, parseTitleCards, type DealCardData } from "@/lib/result-cards";
 import { parseDealReasons } from "@/lib/deal-reasons";
 
 /**
@@ -389,6 +390,73 @@ export function DealReasonCards({ view, selected, onToggle, onSave, saving, save
         })}
       </div>
       <RestDoc text={suggest} />
+    </div>
+  );
+}
+
+/* ---------------- 账号定位（设计稿 PagePositioning：一句话定位 + 六维卡片 3×2） ---------------- */
+
+const DIM_LOOK: Record<string, { icon: LucideIcon; tone: Tone }> = {
+  persona: { icon: UserRound, tone: "violet" },
+  audience: { icon: Users, tone: "sky" },
+  content: { icon: LayoutGrid, tone: "amber" },
+  presentation: { icon: Video, tone: "rose" },
+  tone: { icon: Palette, tone: "emerald" },
+  monetize: { icon: Wallet, tone: "violet" },
+};
+
+export function PositioningCards({ view, canEdit }: {
+  view: string;
+  /** 这份定位对得上库里一条记录时才能逐节改（页面的 editTarget）；对不上就不放「改这条」 */
+  canEdit: boolean;
+}) {
+  const parsed = parsePositioningCards(view);
+  const [open, setOpen] = useState<string | null>(null);
+  if (!parsed) return null;
+  return (
+    <div className="space-y-3">
+      <Toolbar meta={`${parsed.dims.length} 维${parsed.dims.length < 6 ? " · 快速版" : ""}`} />
+      {parsed.oneline && (
+        <Card className="relative overflow-hidden px-6 py-5">
+          <span aria-hidden className="absolute -top-3 left-4 select-none font-serif text-[72px] leading-none text-primary/15">“</span>
+          <small className="relative block text-[12px] text-muted-foreground">一句话定位</small>
+          <b className="relative mt-1 block text-[19px] font-bold leading-snug text-foreground">{parsed.oneline}</b>
+        </Card>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {parsed.dims.map((d, i) => {
+          const look = DIM_LOOK[d.key] ?? { icon: LayoutGrid, tone: "violet" as Tone };
+          return (
+            <div key={d.key} className="flex flex-col">
+              <DimensionCard
+                icon={look.icon}
+                tone={look.tone}
+                name={d.name}
+                no={String(i + 1).padStart(2, "0")}
+                conclusion={<span className="line-clamp-3">{d.conclusion}</span>}
+                reason={d.reason ? <span className="line-clamp-3">{d.reason}</span> : undefined}
+                action={
+                  <div className="flex items-center gap-3 text-[12px]">
+                    <button type="button" onClick={() => setOpen(open === d.key ? null : d.key)} className="text-primary hover:underline" aria-expanded={open === d.key}>
+                      {open === d.key ? "收起" : "看全文"}
+                    </button>
+                    {canEdit && (
+                      <button type="button" onClick={() => window.dispatchEvent(new CustomEvent(EDIT_SECTION_EVENT, { detail: d.key }))} className="text-muted-foreground hover:text-primary">
+                        改这条 ›
+                      </button>
+                    )}
+                  </div>
+                }
+              />
+            </div>
+          );
+        })}
+      </div>
+      {open && (() => {
+        const d = parsed.dims.find((x) => x.key === open)!;
+        return <RestDoc title={d.name} text={d.body} />;
+      })()}
+      <RestDoc text={parsed.rest} />
     </div>
   );
 }

@@ -20,6 +20,14 @@ import { WordDownloadButton } from '@/components/ui/WordDownloadButton'
 import { invalidateCreatorContext } from '@/hooks/useCreatorContext'
 import { Markdown } from '@/components/markdown'
 import { CreationLinks } from '@/components/workspace/CreationLinks'
+import { Stethoscope } from 'lucide-react'
+import { WorkspaceLayout } from '@/components/workspace/WorkspaceLayout'
+import { PageHeader } from '@/components/workspace/PageHeader'
+import { EmptyState } from '@/components/workspace/EmptyState'
+import { CollapsibleSection } from '@/components/form/CollapsibleSection'
+import { Field } from '@/components/form/Field'
+import { TEXTAREA_CLS, chipCls } from '@/components/form/controls'
+import { GenerateFooter } from '@/components/kit'
 import {
   ADVICE_TYPE,
   ADVICE_PURPOSES,
@@ -251,166 +259,164 @@ export default function IndustryAdvicePage() {
   const stageDesc = ADVICE_STAGES.find((s) => s.key === choice.stage)?.desc
   const purposeDesc = ADVICE_PURPOSES.find((p) => p.key === choice.purpose)?.desc
 
-  return (
-    <div className="min-h-screen bg-background py-8">
-      <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-        <GenerationTaskNotice state={generation} />
-        <div className="mb-6">
-          <h1 className="text-2xl font-semibold text-foreground">行业建议</h1>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-            账号定位是体检，内容定位是查病根，这里开药方：按这个号的目的和当前阶段，
-            告诉你每一步针对谁、要达到什么、怎么拍、什么时候换阶段。
-            存好之后，选题、脚本、方向、起号等所有创作板块都会照它执行。
-          </p>
-        </div>
+  const stale = saved ? staleUpstream(saved.created_at, Object.entries(upstreamAt).map(([name, at]) => ({ name, at }))) : []
 
-        {!profile ? (
-          <div className="glass-panel rounded-2xl p-4 sm:p-6 text-[13px] text-destructive">
-            还没有账号档案。
-            <button onClick={() => router.push('/dashboard/profiles/new')} className="ml-1 underline">
-              去创建
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="glass-panel mb-6 rounded-2xl p-4 sm:p-6">
-              <div className="mb-5 space-y-1.5 rounded-xl border border-border bg-foreground/[0.03] p-4 text-[12.5px]">
-                <p className="text-foreground">
-                  当前档案：<span className="font-medium">{profileName || '未命名'}</span>
-                </p>
-                {baseline ? (
-                  <p className="text-emerald-500">已读到账号定位，药方会与它保持一致 ✓</p>
-                ) : (
-                  <p className="text-amber-500">
-                    还没有账号定位。可以先开方，但先做体检（账号定位）药方会更准。
-                    <button onClick={() => router.push('/dashboard/positioning')} className="ml-1 underline">
-                      去生成
-                    </button>
-                  </p>
-                )}
-                {contentBaseline ? null : (
-                  <p className="text-amber-500">还没有内容定位（长期拍什么）。药方里的系列要从它里面选，先做内容定位会更准。</p>
-                )}
-                {saved && staleUpstream(saved.created_at, Object.entries(upstreamAt).map(([name, at]) => ({ name, at }))).length > 0 && (
-                  <p className="text-amber-500">
-                    {staleUpstream(saved.created_at, Object.entries(upstreamAt).map(([name, at]) => ({ name, at }))).join('、')}
-                    在这份药方之后更新过，药方可能已经过期，建议先重新开方再照做。
+  // 2026-11-23 界面还原阶段 5：换成共用骨架（通栏横幅、左栏「这次依据」+ 编号分段 + 吸底开方、右栏文档卡）
+  return (
+    <WorkspaceLayout
+      formNote={baseline ? '已读到账号定位，药方和它保持一致' : undefined}
+      footer={profile ? (
+        <GenerateFooter
+          onClick={generate}
+          busy={isGenerating}
+          busyLabel={`正在开方… 已用 ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`}
+          label={result ? '重新开方' : '生成行业建议'}
+          // 开方要几分钟（原页面说明）；和账号定位同一项额度，生成成功才扣
+          note="大约几分钟，生成后自动存进定位库 · 生成成功才扣 1 次（账号定位额度）"
+        />
+      ) : undefined}
+      sidebar={
+        <>
+          <PageHeader
+            title="行业建议"
+            subtitle="账号定位是体检，内容定位是查病根，这里开药方：每一步针对谁、要达到什么、怎么拍、什么时候换阶段。存好后各创作板块都照它执行"
+          />
+          <GenerationTaskNotice state={generation} />
+
+          {!profile ? (
+            <div className="rounded-[14px] border border-border bg-foreground/[0.03] px-4 py-3 text-[13px] text-destructive">
+              还没有账号档案。
+              <button onClick={() => router.push('/dashboard/profiles/new')} className="ml-1 underline">去创建</button>
+            </div>
+          ) : (
+            <>
+              <div className="rounded-[14px] border border-border bg-foreground/[0.03] px-4 py-3 text-[12.5px]">
+                <div className="mb-2 text-[13px] font-semibold text-foreground">这次依据</div>
+                <dl className="space-y-1.5">
+                  <div className="flex gap-3"><dt className="w-14 shrink-0 text-muted-foreground">档案</dt><dd className="min-w-0 font-medium text-foreground">{profileName || '未命名'}</dd></div>
+                  <div className="flex gap-3">
+                    <dt className="w-14 shrink-0 text-muted-foreground">账号定位</dt>
+                    <dd className="min-w-0">
+                      {baseline ? (
+                        <span className="text-emerald-600 dark:text-emerald-400">已读到，药方会与它保持一致 ✓</span>
+                      ) : (
+                        <span className="text-amber-600 dark:text-amber-400">
+                          还没有。可以先开方，但先做体检（账号定位）药方会更准
+                          <button onClick={() => router.push('/dashboard/positioning')} className="ml-1 underline">去生成</button>
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                  <div className="flex gap-3">
+                    <dt className="w-14 shrink-0 text-muted-foreground">内容定位</dt>
+                    <dd className="min-w-0">
+                      {contentBaseline ? (
+                        <span className="text-emerald-600 dark:text-emerald-400">已读到 ✓</span>
+                      ) : (
+                        <span className="text-amber-600 dark:text-amber-400">还没有（长期拍什么）。药方里的系列要从它里面选，先做内容定位会更准</span>
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+                {stale.length > 0 && (
+                  <p className="mt-2 text-amber-600 dark:text-amber-400">
+                    {stale.join('、')}在这份药方之后更新过，药方可能已经过期，建议先重新开方再照做。
                   </p>
                 )}
               </div>
 
-              <div className="mb-5">
-                <label className="mb-2 block text-[13px] font-medium text-foreground">这个号做什么目的</label>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <CollapsibleSection title="这个号做什么目的">
+                <div className="flex flex-wrap gap-[7px]">
                   {ADVICE_PURPOSES.map((p) => (
-                    <button
-                      key={p.key}
-                      onClick={() => setChoice((c) => ({ ...c, purpose: p.key }))}
-                      className={`rounded-xl border px-3 py-2 text-[13px] ${choice.purpose === p.key ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground'}`}
-                    >
+                    <button key={p.key} type="button" aria-pressed={choice.purpose === p.key} onClick={() => setChoice((c) => ({ ...c, purpose: p.key }))} className={chipCls(choice.purpose === p.key)}>
                       {p.label}
                     </button>
                   ))}
                 </div>
-                {purposeDesc && <p className="mt-2 text-[12px] text-muted-foreground">{purposeDesc}</p>}
-              </div>
+                {purposeDesc && <p className="text-[12px] leading-relaxed text-muted-foreground">{purposeDesc}</p>}
+              </CollapsibleSection>
 
-              <div className="mb-5">
-                <label className="mb-2 block text-[13px] font-medium text-foreground">目前处在哪个阶段</label>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <CollapsibleSection title="目前处在哪个阶段">
+                <div className="flex flex-wrap gap-[7px]">
                   {ADVICE_STAGES.map((s) => (
-                    <button
-                      key={s.key}
-                      onClick={() => setChoice((c) => ({ ...c, stage: s.key }))}
-                      className={`rounded-xl border px-3 py-2 text-[13px] ${choice.stage === s.key ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground'}`}
-                    >
+                    <button key={s.key} type="button" aria-pressed={choice.stage === s.key} onClick={() => setChoice((c) => ({ ...c, stage: s.key }))} className={chipCls(choice.stage === s.key)}>
                       {s.label}
                     </button>
                   ))}
                 </div>
-                {stageDesc && <p className="mt-2 text-[12px] text-muted-foreground">{stageDesc}</p>}
-              </div>
+                {stageDesc && <p className="text-[12px] leading-relaxed text-muted-foreground">{stageDesc}</p>}
+              </CollapsibleSection>
 
-              <label className="mb-2 block text-[13px] font-medium text-foreground">现状</label>
-              <textarea
-                value={choice.situation}
-                onChange={(e) => setChoice((c) => ({ ...c, situation: e.target.value }))}
-                rows={3}
-                placeholder="比如：发了 12 条，最好的一条 3000 播放，非关注占比低；来咨询的基本都是老客户转介绍"
-                className="w-full rounded-xl border border-border bg-background/50 px-3.5 py-2.5 text-[13px] text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-
-              <label className="mb-2 mt-4 block text-[13px] font-medium text-foreground">这一阶段想达到的结果（选填）</label>
-              <textarea
-                value={choice.goal}
-                onChange={(e) => setChoice((c) => ({ ...c, goal: e.target.value }))}
-                rows={2}
-                placeholder="比如：两个月内非关注播放破 1 万，主页访问稳定在每天 50 次以上"
-                className="w-full rounded-xl border border-border bg-background/50 px-3.5 py-2.5 text-[13px] text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-
-              <button
-                onClick={generate}
-                disabled={isGenerating}
-                className="mt-5 w-full rounded-xl bg-primary py-2.5 text-[13.5px] font-medium text-primary-foreground disabled:opacity-50"
-              >
-                {isGenerating
-                  ? `正在开方… 已用 ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`
-                  : result
-                    ? '重新开方'
-                    : '生成行业建议'}
-              </button>
-              {isGenerating && (
-                <p className="mt-2 text-center text-[12px] text-muted-foreground">开方大约需要几分钟，生成后会自动存进定位库。</p>
-              )}
-            </div>
-
-            {(result || isGenerating) && (
-              <div className="glass-panel rounded-2xl px-7 py-6">
-                <div className="mb-4 flex items-center justify-between">
-                  <h2 className="text-[15px] font-semibold text-foreground">
-                    行业建议
-                    {saved?.created_at && !isGenerating && (
-                      <span className="ml-2 text-[11px] font-normal text-muted-foreground">
-                        {new Date(saved.created_at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                        生成，已生效
-                      </span>
-                    )}
-                  </h2>
-                  {result && !isGenerating && (
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => {
-                          navigator.clipboard?.writeText(result)
-                          notify('已复制')
-                        }}
-                        className="glass-panel rounded-lg px-3 py-1.5 text-[12px] text-foreground"
-                      >
-                        复制
-                      </button>
-                      <WordDownloadButton content={result} board="行业建议" className="glass-panel inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[12px] text-foreground disabled:opacity-60" />
-                    </div>
-                  )}
-                </div>
-                <div className="prose prose-slate dark:prose-invert max-w-none prose-headings:tracking-tight prose-p:text-[14px] prose-p:leading-[1.85] prose-li:text-[14px]">
-                  <Markdown>{result}</Markdown>
-                </div>
-                {!isGenerating && finishing && (
-                  <p role="status" className="mt-4 flex items-center gap-2 border-t border-border/50 pt-3 text-[12px] text-muted-foreground">
-                    <span className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary" />
-                    {finishing}
-                  </p>
-                )}
-                {result && !isGenerating && (
-                  <div className="mt-5">
-                    <CreationLinks body={result} context={{ from: ADVICE_TYPE, originContent: choice.situation || undefined }} />
-                  </div>
-                )}
+              <CollapsibleSection title="现状和想达到的结果">
+                <Field label="现状">
+                  <textarea
+                    value={choice.situation}
+                    onChange={(e) => setChoice((c) => ({ ...c, situation: e.target.value }))}
+                    rows={3}
+                    placeholder="比如：发了 12 条，最好的一条 3000 播放，非关注占比低；来咨询的基本都是老客户转介绍"
+                    className={TEXTAREA_CLS}
+                  />
+                </Field>
+                <Field label="这一阶段想达到的结果（选填）">
+                  <textarea
+                    value={choice.goal}
+                    onChange={(e) => setChoice((c) => ({ ...c, goal: e.target.value }))}
+                    rows={2}
+                    placeholder="比如：两个月内非关注播放破 1 万，主页访问稳定在每天 50 次以上"
+                    className={TEXTAREA_CLS}
+                  />
+                </Field>
+              </CollapsibleSection>
+            </>
+          )}
+        </>
+      }
+    >
+      {result || isGenerating ? (
+        <>
+          <div className="glass-panel flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-[20px] px-[18px] py-3.5">
+            <h2 className="text-[16px] font-semibold text-foreground">行业建议</h2>
+            {saved?.created_at && !isGenerating && (
+              <span className="text-[12px] text-muted-foreground">
+                {new Date(saved.created_at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 生成，已生效
+              </span>
+            )}
+            {isGenerating && <span className="rounded-full bg-primary/12 px-2.5 py-1 text-[11px] text-primary">开方中</span>}
+            {result && !isGenerating && (
+              <div className="ml-auto flex flex-wrap gap-2">
+                <button
+                  onClick={() => { navigator.clipboard?.writeText(result); notify('已复制') }}
+                  className="flex h-[34px] items-center rounded-[10px] border border-border bg-card/80 px-3 text-[12.5px] text-foreground hover:border-primary/40"
+                >
+                  复制
+                </button>
+                <WordDownloadButton content={result} board="行业建议" className="flex h-[34px] items-center gap-1.5 rounded-[10px] border border-border bg-card/80 px-3 text-[12.5px] text-foreground hover:border-primary/40 disabled:opacity-60" />
               </div>
             )}
-          </>
-        )}
-      </div>
-    </div>
+          </div>
+          <article className="glass-panel rounded-[20px] px-4 py-5 sm:px-7 sm:py-6">
+            <div className="kw-doc prose prose-slate dark:prose-invert max-w-none prose-headings:tracking-tight prose-p:text-[14px] prose-p:leading-[1.85] prose-li:text-[14px]">
+              <Markdown>{result}</Markdown>
+            </div>
+            {!isGenerating && finishing && (
+              <p role="status" className="mt-4 flex items-center gap-2 border-t border-border/50 pt-3 text-[12px] text-muted-foreground">
+                <span className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary" />
+                {finishing}
+              </p>
+            )}
+          </article>
+          {result && !isGenerating && (
+            <CreationLinks body={result} context={{ from: ADVICE_TYPE, originContent: choice.situation || undefined }} />
+          )}
+        </>
+      ) : (
+        <EmptyState
+          icon={Stethoscope}
+          title="按目的和阶段开一份药方"
+          hint="每一步针对谁、要达到什么、怎么拍、什么时候换阶段"
+          tips={['先做账号定位和内容定位，药方会更准', '存好后选题、脚本、方向、起号都会照它执行']}
+        />
+      )}
+    </WorkspaceLayout>
   )
 }

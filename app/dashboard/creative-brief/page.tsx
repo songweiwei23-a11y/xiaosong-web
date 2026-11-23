@@ -33,6 +33,13 @@ import { resolveMix, mixPromptBlock, type MixSetting } from '@/lib/content-mix'
 import { taboosPromptBlock } from '@/lib/taboos'
 import { ContentMixBar } from '@/components/workspace/ContentMix'
 import { WordDownloadButton } from '@/components/ui/WordDownloadButton'
+import { FileText } from 'lucide-react'
+import { WorkspaceLayout } from '@/components/workspace/WorkspaceLayout'
+import { PageHeader } from '@/components/workspace/PageHeader'
+import { EmptyState } from '@/components/workspace/EmptyState'
+import { CollapsibleSection } from '@/components/form/CollapsibleSection'
+import { TEXTAREA_CLS } from '@/components/form/controls'
+import { GenerateFooter } from '@/components/kit'
 import { apiCallWithNotify } from '@/lib/api-client';
 
 /**
@@ -283,191 +290,181 @@ export default function CreativeBriefPage() {
     return <PageLoading message="正在加载创作简报..." />;
   }
 
-  return (
-    <div className="min-h-screen bg-background py-8">
-      <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-        <GenerationTaskNotice state={generation} />
-        <div className="mb-6">
-          <h1 className="text-2xl font-semibold text-foreground">创作简报</h1>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-            把账号定位转译成各板块能直接用的创作指令。选题、脚本、分镜、审稿、标题
-            会各取所需——分镜只读「怎么拍」，选题只读「内容方向」和「说给谁听」。
-          </p>
-        </div>
+  // 前置条件都满足（有档案，有定位或带了创作材料）才能生成
+  const ready = !!profileId && (!!positioning || !!bridge.sourceReference)
 
-        {/* 前置条件：没有定位就先去做定位 */}
-        {!profileId ? (
-          <div className="glass-panel rounded-2xl p-4 sm:p-6 text-[13px] text-destructive">
-            还没有账号档案。
-            <button onClick={() => router.push('/dashboard/profiles/new')} className="ml-1 underline">
-              去创建
-            </button>
-          </div>
-        ) : !positioning && !bridge.sourceReference ? (
-          <div className="glass-panel rounded-2xl p-4 sm:p-6">
-            <p className="text-[13px] text-amber-500">
-              这个档案还没有生成过账号定位。简报是基于定位转译出来的，**必须先有定位**。
-            </p>
-            <button
-              onClick={() => router.push('/dashboard/positioning')}
-              className="mt-4 rounded-xl bg-primary px-5 py-2 text-[13px] text-primary-foreground"
-            >
-              先去生成账号定位
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="glass-panel mb-6 rounded-2xl p-4 sm:p-6">
-              <div className="mb-4 space-y-1.5 rounded-xl border border-border bg-foreground/[0.03] p-4 text-[12.5px]">
-                <p className="text-foreground">
-                  当前档案：<span className="font-medium">{profileName || '未命名'}</span>
-                </p>
-                <p className="text-emerald-500">
-                  {positioning ? `已读到账号定位（${new Date(positioning.created_at).toLocaleDateString()}），简报会基于它转译 ✓` : '已带入当前创作材料，简报会承接你的想法 ✓'}
-                </p>
-                {/* 让用户看见简报吸收了哪几份东西——
-                    商业定位和内容定位以前生成完就躺在库里没人读 */}
-                {(business || contentPos) && (
-                  <p className="text-emerald-500">
-                    同时会吸收{business ? '商业定位' : ''}
-                    {business && contentPos ? '和' : ''}
-                    {contentPos ? '内容定位' : ''}的结论 ✓
-                  </p>
-                )}
-                {!business && !contentPos && (
-                  <p className="text-muted-foreground">
-                    还没做过商业定位/内容定位。做了的话，简报会把它们的结论一起吸收进来。
-                  </p>
-                )}
+  // 2026-11-23 界面还原阶段 5：换成共用骨架（通栏横幅 + 地基三步、左栏「这次依据」白卡 + 吸底生成、右栏简报各栏）
+  return (
+    <WorkspaceLayout
+      formNote={ready ? (positioning ? '已读到账号定位，基于它转译' : '已带入当前创作材料') : undefined}
+      footer={ready ? (
+        <GenerateFooter
+          onClick={generate}
+          busy={isGenerating}
+          busyLabel={`正在转译… 已用 ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`}
+          label={hasAny ? '重新生成简报' : '生成创作简报'}
+          // 时长和下面「生成中」的估计（90 秒）同一口径；和账号定位同一项额度，生成成功才扣
+          note="大约 1 分半 · 生成成功才扣 1 次（账号定位额度）"
+        />
+      ) : undefined}
+      sidebar={
+        <>
+          <PageHeader
+            title="创作简报"
+            subtitle="把账号定位转译成各板块能直接用的创作指令：分镜只读「怎么拍」，选题只读「内容方向」和「说给谁听」"
+          />
+          <GenerationTaskNotice state={generation} />
+
+          {/* 前置条件：没有定位就先去做定位 */}
+          {!profileId ? (
+            <div className="rounded-[14px] border border-border bg-foreground/[0.03] px-4 py-3 text-[13px] text-destructive">
+              还没有账号档案。
+              <button onClick={() => router.push('/dashboard/profiles/new')} className="ml-1 underline">去创建</button>
+            </div>
+          ) : !ready ? (
+            <div className="rounded-[14px] border border-border bg-foreground/[0.03] px-4 py-3">
+              <p className="text-[13px] text-amber-600 dark:text-amber-400">
+                这个档案还没有生成过账号定位。简报是基于定位转译出来的，必须先有定位。
+              </p>
+              <button onClick={() => router.push('/dashboard/positioning')} className="btn-brand mt-3 rounded-[11px] px-4 py-2 text-[13px] font-semibold">
+                先去生成账号定位
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="rounded-[14px] border border-border bg-foreground/[0.03] px-4 py-3 text-[12.5px]">
+                <div className="mb-2 text-[13px] font-semibold text-foreground">这次依据</div>
+                <dl className="space-y-1.5">
+                  <div className="flex gap-3"><dt className="w-14 shrink-0 text-muted-foreground">档案</dt><dd className="min-w-0 font-medium text-foreground">{profileName || '未命名'}</dd></div>
+                  <div className="flex gap-3">
+                    <dt className="w-14 shrink-0 text-muted-foreground">账号定位</dt>
+                    <dd className="min-w-0 text-emerald-600 dark:text-emerald-400">
+                      {positioning ? `已读到（${new Date(positioning.created_at).toLocaleDateString()}），简报会基于它转译 ✓` : '已带入当前创作材料，简报会承接你的想法 ✓'}
+                    </dd>
+                  </div>
+                  {/* 让用户看见简报吸收了哪几份东西——商业定位和内容定位以前生成完就躺在库里没人读 */}
+                  <div className="flex gap-3">
+                    <dt className="w-14 shrink-0 text-muted-foreground">深挖</dt>
+                    <dd className="min-w-0">
+                      {business || contentPos ? (
+                        <span className="text-emerald-600 dark:text-emerald-400">
+                          会吸收{business ? '商业定位' : ''}{business && contentPos ? '和' : ''}{contentPos ? '内容定位' : ''}的结论 ✓
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">还没做过商业定位 / 内容定位。做了的话，简报会把它们的结论一起吸收进来</span>
+                      )}
+                    </dd>
+                  </div>
+                </dl>
                 {stale && (
-                  <p className="text-amber-500">
+                  <p className="mt-2 text-amber-600 dark:text-amber-400">
                     ⚠️ 账号定位在这份简报之后更新过。旧简报仍在生效，建议重新生成一份。
                   </p>
                 )}
                 {profileNewer && (
-                  <p className="text-amber-500">
+                  <p className="mt-2 text-amber-600 dark:text-amber-400">
                     ⚠️ 账号档案在这份简报之后改过，简报里的人设、年限、经历可能还是旧的。
-                    各板块生成时会以档案为准；想让简报也跟上，重新生成一份，或者直接在下面改。
+                    各板块生成时会以档案为准；想让简报也跟上，重新生成一份，或者直接在右边改。
                   </p>
                 )}
               </div>
 
-              <label className="mb-2 block text-[13px] font-medium text-foreground">
-                这次的额外要求（选填）
-              </label>
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={2}
-                placeholder="比如：这阵子主攻餐饮客户、口吻再放松一点"
-                className="w-full rounded-xl border border-border bg-background/50 px-3.5 py-2.5 text-[13px] text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              <CollapsibleSection title="这次的额外要求" hint="选填">
+                <textarea
+                  aria-label="这次的额外要求"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                  placeholder="比如：这阵子主攻餐饮客户、口吻再放松一点"
+                  className={TEXTAREA_CLS}
+                />
+                {/* 简报「三种视频的配比」按它写 */}
+                <ContentMixBar profile={profileRow} override={mixOverride} onOverride={setMixOverride} goal={notes} />
+              </CollapsibleSection>
+            </>
+          )}
+        </>
+      }
+    >
+      {isGenerating && !hasAny ? (
+        <GeneratingIndicator taskName="AI 正在生成创作简报" estimatedSeconds={90} />
+      ) : hasAny ? (
+        <>
+          {/* 结果工具条：标题 + 栏目填写 + Word + 保存修改 */}
+          <div className="glass-panel flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-[20px] px-[18px] py-3.5">
+            <h2 className="text-[16px] font-semibold text-foreground">简报内容</h2>
+            <span className="text-[12px] text-muted-foreground" title="仅表示八个栏目是否填写，不代表事实已确认或内容质量">栏目填写 {pct}%</span>
+            <span className="text-[12px] text-muted-foreground">{dirty ? '· 有未保存的修改' : brief ? '· 已保存' : ''}</span>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {/* 下载的是页面上当前这份（含没保存的改动），每个栏目一节 */}
+              <WordDownloadButton
+                content={BRIEF_FIELDS.filter((f) => values[f.key]?.trim())
+                  .map((f) => `## ${f.label}\n\n${values[f.key].trim()}`)
+                  .join('\n\n')}
+                title="创作简报"
+                board="创作简报"
+                className="flex h-[34px] items-center gap-1.5 rounded-[10px] border border-border bg-card/80 px-3 text-[12.5px] text-foreground hover:border-primary/40 disabled:opacity-60"
               />
-              {/* 简报「三种视频的配比」按它写 */}
-              <ContentMixBar className="mt-3" profile={profileRow} override={mixOverride} onOverride={setMixOverride} goal={notes} />
-
               <button
-                onClick={generate}
-                disabled={isGenerating}
-                className="mt-4 w-full rounded-xl bg-primary py-2.5 text-[13.5px] font-medium text-primary-foreground disabled:opacity-50"
+                onClick={saveEdits}
+                disabled={saving || !dirty || !!finishing}
+                className="btn-brand inline-flex h-9 items-center rounded-[11px] px-4 text-[13px] font-bold disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {isGenerating
-                  ? `正在转译… 已用 ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`
-                  : hasAny
-                    ? '重新生成简报'
-                    : '生成创作简报'}
+                {saving ? '保存中…' : '保存修改'}
               </button>
-              {isGenerating && !hasAny && (
-                <div className="mt-4">
-                  <GeneratingIndicator 
-                    taskName="AI 正在生成创作简报"
-                    estimatedSeconds={90}
-                  />
-                </div>
-              )}
             </div>
+          </div>
+          <p className="px-1 text-[12px] text-muted-foreground">
+            每一段都可以直接改。账号在变，简报就该跟着变——改完点保存，所有板块立刻生效。
+          </p>
 
-            {hasAny && (
-              <div className="glass-panel rounded-2xl p-4 sm:p-6">
-                <div className="mb-5 flex items-center justify-between">
-                  <div>
-                    <h2 className="text-[15px] font-semibold text-foreground">简报内容</h2>
-                    <p className="mt-1 text-[12px] text-muted-foreground">
-                      每一段都可以直接改。账号在变，简报就该跟着变——改完点保存，所有板块立刻生效。
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span className="text-[12px] text-muted-foreground" title="仅表示八个栏目是否填写，不代表事实已确认或内容质量">栏目填写 {pct}%</span>
-                    {/* 下载的是页面上当前这份（含没保存的改动），每个栏目一节 */}
-                    <WordDownloadButton
-                      content={BRIEF_FIELDS.filter((f) => values[f.key]?.trim())
-                        .map((f) => `## ${f.label}\n\n${values[f.key].trim()}`)
-                        .join('\n\n')}
-                      title="创作简报"
-                      board="创作简报"
-                    />
-                  </div>
+          <div className="grid gap-3 xl:grid-cols-2">
+            {BRIEF_FIELDS.map((f, i) => (
+              <section key={f.key} className="glass-panel flex flex-col rounded-[20px] px-[18px] py-4">
+                <div className="mb-1 flex items-center gap-2">
+                  <span className="kw-num flex h-[21px] w-[21px] shrink-0 items-center justify-center rounded-[7px] bg-primary text-[11px] font-bold text-primary-foreground">{i + 1}</span>
+                  <label htmlFor={`brief-${f.key}`} className="shrink-0 whitespace-nowrap text-[14px] font-semibold text-foreground">{f.label}</label>
+                  {/* 谁会读这一段，读的是 lib/context-manifest 那张清单——界面和分发逻辑用同一个来源，不会对不上 */}
+                  <span className="ml-auto min-w-0 truncate text-[11px] text-muted-foreground" title={`谁会读：${readerLabels(f.key)}`}>{readerLabels(f.key)}</span>
                 </div>
+                <p className="mb-2 text-[11.5px] leading-relaxed text-muted-foreground">{f.hint}</p>
+                <textarea
+                  id={`brief-${f.key}`}
+                  value={values[f.key] ?? ''}
+                  onChange={(e) => {
+                    setValues((v) => ({ ...v, [f.key]: e.target.value }))
+                    setDirty(true)
+                  }}
+                  rows={Math.min(10, Math.max(3, (values[f.key] ?? '').split('\n').length + 1))}
+                  // 核对润色期间先别改：核对完会整篇换掉、自动保存，这时改的会被覆盖
+                  readOnly={!!finishing}
+                  placeholder="还没有内容，可以自己写，也可以点左边生成"
+                  className={`${TEXTAREA_CLS} flex-1`}
+                />
+              </section>
+            ))}
+          </div>
+          {!isGenerating && finishing && (
+            <p role="status" className="flex items-center gap-2 px-1 text-[12px] text-muted-foreground">
+              <span className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary" />
+              {finishing}
+            </p>
+          )}
 
-                <div className="space-y-5">
-                  {BRIEF_FIELDS.map((f) => (
-                    <div key={f.key}>
-                      <div className="mb-1.5 flex items-baseline justify-between gap-3">
-                        <label className="text-[13px] font-medium text-foreground">{f.label}</label>
-                        {/* 谁会读这一段，读的是 lib/context-manifest 那张清单——
-                            界面和分发逻辑用同一个来源，不会对不上 */}
-                        <span className="shrink-0 text-[11px] text-muted-foreground">
-                          {readerLabels(f.key)}
-                        </span>
-                      </div>
-                      <p className="mb-1.5 text-[11px] leading-relaxed text-muted-foreground">{f.hint}</p>
-                      <textarea
-                        value={values[f.key] ?? ''}
-                        onChange={(e) => {
-                          setValues((v) => ({ ...v, [f.key]: e.target.value }))
-                          setDirty(true)
-                        }}
-                        rows={Math.min(10, Math.max(3, (values[f.key] ?? '').split('\n').length + 1))}
-                        // 核对润色期间先别改：核对完会整篇换掉、自动保存，这时改的会被覆盖
-                        readOnly={!!finishing}
-                        placeholder="还没有内容，可以自己写，也可以点上面生成"
-                        className="w-full rounded-xl border border-border bg-background/50 px-3.5 py-2.5 text-[13px] leading-relaxed text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-                      />
-                    </div>
-                  ))}
-                </div>
-                {!isGenerating && finishing && (
-                  <p role="status" className="mt-4 flex items-center gap-2 border-t border-border/50 pt-3 text-[12px] text-muted-foreground">
-                    <span className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-primary" />
-                    {finishing}
-                  </p>
-                )}
-
-                <div className="mt-6 flex items-center justify-between border-t border-border pt-5">
-                  <span className="text-[12px] text-muted-foreground">
-                    {dirty ? '有未保存的修改' : brief ? '已保存' : ''}
-                  </span>
-                  <button
-                    onClick={saveEdits}
-                    disabled={saving || !dirty || !!finishing}
-                    className="rounded-xl bg-primary px-6 py-2 text-[13px] font-medium text-primary-foreground disabled:opacity-40"
-                  >
-                    {saving ? '保存中…' : '保存修改'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* 原来生成完没有下一步。简报本身会自动进各板块，这里是让人顺手接着去出选题、写脚本；
-                也可以只勾「内容方向」那一段带过去 */}
-            {hasAny && !isGenerating && (
-              <div className="mt-6">
-                <CreationLinks body={serializeBrief(values)} context={bridge.flowContext(brief?.full_content || serializeBrief(values))} heading="简报好了，接着创作 · 内容自动带入" />
-              </div>
-            )}
-          </>
-        )}
-      </div>
-    </div>
+          {/* 简报本身会自动进各板块，这里是让人顺手接着去出选题、写脚本；也可以只勾「内容方向」那一段带过去 */}
+          {!isGenerating && (
+            <CreationLinks body={serializeBrief(values)} context={bridge.flowContext(brief?.full_content || serializeBrief(values))} heading="简报好了，接着创作 · 内容自动带入" />
+          )}
+        </>
+      ) : (
+        <EmptyState
+          icon={FileText}
+          title={ready ? '生成一份创作简报，各板块就会照着它做' : '先有账号定位，才能转译成简报'}
+          hint="简报分八个栏目，选题、脚本、分镜、审稿、标题各读各的那几段"
+          tips={['每一段都能直接改，改完保存立刻生效', '账号定位更新后，记得重新生成一份']}
+        />
+      )}
+    </WorkspaceLayout>
   )
 }
 
