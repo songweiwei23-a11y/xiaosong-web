@@ -1,20 +1,21 @@
 "use client";
 
+import { DealReasonCards } from "@/components/results/ResultCards";
 import { useGenerationTask } from '@/hooks/useGenerationTask';
 import { GenerationTaskNotice } from '@/components/workspace/GenerationTaskNotice';
 import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
-import { INPUT_CLS, SELECT_CLS, TEXTAREA_CLS, SECONDARY_BTN } from "@/components/form/controls";
+import { INPUT_CLS, SELECT_CLS, TEXTAREA_CLS } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
 import { GenerateFooter } from "@/components/kit";
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { throwApiError, fetchGeneration } from "@/lib/api-error";
 import { useCreatorContext, invalidateCreatorContext } from "@/hooks/useCreatorContext";
 import { useProfileRequestGuard } from '@/hooks/useProfileRequestGuard';
 import { buildContextBlock } from "@/lib/creator-context";
-import { Award, Loader2, Save, Check, ChevronDown } from "lucide-react";
+import { Award, Loader2 } from "lucide-react";
 import { notify } from "@/components/ui/feedback";
 import { saveGenerationHistory } from "@/lib/history";
 import { profileHistoryQuery } from '@/lib/profile-history';
@@ -23,8 +24,6 @@ import type { HandoffPayload } from "@/lib/handoff";
 import { useCreationBridge } from '@/hooks/useCreationBridge';
 import { incomingNote } from "@/lib/creation-flow";
 import {
-  DEAL_REASONS,
-  APPLICABLE_MIN_SCORE,
   buildDealReasonPrompt,
   parseDealReasons,
   normalizeLegacyResult,
@@ -79,7 +78,6 @@ export default function DealReasonPage() {
   const generation = useGenerationTask(HISTORY_TASK_TYPE, (text, previous) => setAnalysisResult(current => !current || current === previous ? text : current), profileId || null);
   /** 勾选的理由，存中文名 */
   const [selected, setSelected] = useState<string[]>([]);
-  const [showOthers, setShowOthers] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [saving, setSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -96,16 +94,6 @@ export default function DealReasonPage() {
     if (data?.sourceContent) incomingRef.current = data;
   }, [bridge.payload]);
 
-  // 从结果里现算适用 / 不适用。显示给用户的和自动勾上的是同一份
-  const parsed = useMemo(() => parseDealReasons(analysisResult), [analysisResult]);
-  const scoreOf = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const r of [...parsed.applicable, ...parsed.notApplicable]) m.set(r.label, r.score);
-    return m;
-  }, [parsed]);
-  const applicableLabels = parsed.applicable.map((r) => r.label);
-  // 没被判为适用的其余理由（包括模型漏掉没打分的）
-  const otherReasons = DEAL_REASONS.filter((r) => !applicableLabels.includes(r.label));
 
   /*
    * 进页面时把两样东西取回来：已保存的（表单和勾选以它为准），
@@ -190,7 +178,6 @@ export default function DealReasonPage() {
     setIsAnalyzing(true);
     setAnalysisResult("");
     setSelected([]);
-    setShowOthers(false);
 
     try {
       const query = buildDealReasonPrompt({
@@ -369,73 +356,15 @@ export default function DealReasonPage() {
             </Field>
           </CollapsibleSection>
 
-          {hasResult && (
-            <CollapsibleSection title="选择要用的成交理由" defaultOpen>
-              <Field
-                label={`适用的（${APPLICABLE_MIN_SCORE} 分及以上，已自动勾上）`}
-                stacked
-                hint={
-                  applicableLabels.length === 0
-                    ? "这次没有分析出适用的，可以展开下面手动选"
-                    : `已选 ${selected.length} 个 · 建议主打 2–3 个`
-                }
-              >
-                {applicableLabels.length > 0 && (
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {parsed.applicable.map((r) => (
-                      <ReasonChip
-                        key={r.label}
-                        label={r.label}
-                        score={r.score}
-                        picked={selected.includes(r.label)}
-                        onClick={() => toggle(r.label)}
-                      />
-                    ))}
-                  </div>
-                )}
-              </Field>
-
-              {/* 不适用的收起来，只露一行。想加可以展开手动勾——判断未必全对 */}
-              <button
-                type="button"
-                onClick={() => setShowOthers((v) => !v)}
-                className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-left text-[12px] text-muted-foreground hover:text-foreground"
-              >
-                <span className="truncate">
-                  其余 {otherReasons.length} 个不太适用
-                  {!showOthers && otherReasons.length > 0 && `：${otherReasons.map((r) => r.label).join("、")}`}
-                </span>
-                <ChevronDown className={`h-3.5 w-3.5 shrink-0 transition-transform ${showOthers ? "rotate-180" : ""}`} />
-              </button>
-              {showOthers && (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                  {otherReasons.map((r) => (
-                    <ReasonChip
-                      key={r.label}
-                      label={r.label}
-                      score={scoreOf.get(r.label)}
-                      picked={selected.includes(r.label)}
-                      onClick={() => toggle(r.label)}
-                      muted
-                    />
-                  ))}
-                </div>
-              )}
-
-              <button
-                onClick={handleSave}
-                disabled={selected.length === 0 || saving}
-                className={`${SECONDARY_BTN} w-full disabled:cursor-not-allowed disabled:opacity-50`}
-              >
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                {saved && !unsaved ? `已保存（${selected.length} 个）` : `保存到云端（${selected.length} 个）`}
-              </button>
-            </CollapsibleSection>
-          )}
+          {/* 选哪几个成交理由、保存：2026-11-23 挪到右边的理由卡上（设计稿 P0DealReason），这里不再列一遍 */}
         </>
       }
     >
       <ResultPanel
+        // 成交理由（设计稿 P0DealReason）：三档理由卡，在卡上勾选、保存（原来左栏那组勾选挪到了这里）；拆不出来照旧文档卡
+        renderBody={(view) => (
+          <DealReasonCards view={view} selected={selected} onToggle={toggle} onSave={handleSave} saving={saving} saveLabel={saved && !unsaved ? `已保存（${selected.length} 个）` : `保存勾选的（${selected.length} 个）`} />
+        )}
         result={analysisResult}
         isGenerating={isAnalyzing}
         finishing={finishing}
@@ -460,35 +389,3 @@ export default function DealReasonPage() {
   );
 }
 
-function ReasonChip({
-  label,
-  score,
-  picked,
-  onClick,
-  muted,
-}: {
-  label: string;
-  score?: number;
-  picked: boolean;
-  onClick: () => void;
-  muted?: boolean;
-}) {
-  const meta = DEAL_REASONS.find((r) => r.label === label);
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={picked}
-      className={`glass-interactive relative flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-left ${
-        picked ? "glass-selected" : "glass-panel"
-      } ${muted && !picked ? "opacity-60" : ""}`}
-    >
-      <span className="text-sm leading-none">{meta?.icon}</span>
-      <span className={`text-[12px] font-medium ${picked ? "text-primary" : "text-muted-foreground"}`}>{label}</span>
-      {score !== undefined && (
-        <span className="ml-auto text-[10.5px] tabular-nums text-muted-foreground">{score}分</span>
-      )}
-      {picked && <Check className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full bg-primary p-0.5 text-primary-foreground" />}
-    </button>
-  );
-}

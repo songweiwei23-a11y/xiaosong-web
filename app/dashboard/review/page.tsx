@@ -1,4 +1,6 @@
 "use client";
+import { ReviewCards } from "@/components/results/ResultCards";
+import { parseReview } from "@/lib/result-cards";
 import { useGenerationTask } from '@/hooks/useGenerationTask';
 import { GenerationTaskNotice } from '@/components/workspace/GenerationTaskNotice';
 import type { HandoffPayload } from '@/lib/handoff';
@@ -556,6 +558,8 @@ export default function ReviewPage() {
         </div>
       )}
       <ResultPanel
+        // 审稿结果（设计稿 P0Review）：分数块 + 改前改后问题卡 + 改后整稿；拆不出来照旧文档卡
+        renderBody={(view) => (parseReview(view) ? <ReviewCards view={view} /> : null)}
         result={result}
         isGenerating={isGenerating}
         title="审稿意见"

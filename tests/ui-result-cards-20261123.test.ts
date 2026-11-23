@@ -110,3 +110,60 @@ describe('页面接上了', () => {
     expect(read('components/results/ResultCards.tsx')).toContain('usePickFlow({ view, parts: parsed?.parts, source: "title", noun: "标题", context, partial: "title" })');
   });
 });
+
+describe('审稿、内容规划、成交理由的结果卡', () => {
+  const REVIEW = `### 1. 总评
+- **综合得分**：8.2 分（良好）
+
+### 3. 问题清单
+1. 🔴 【问题】「家人们，今天给大家揭秘」→【为什么不行】「家人们」是档案里标的不喜欢的称呼 →【改成】「凌晨四点，车间的灯先亮了。」
+2. 🟡 【问题】「喜欢的话点个关注吧」→【为什么不行】用问题收尾更自然 →【改成】「你最想看哪道工序？」
+
+### 4. 优化后的完整脚本
+凌晨四点，车间的灯先亮了。
+
+### 5. 纯文字文案
+凌晨四点。`;
+
+  it('审稿：分数、问题改前改后、严重程度；句中引号留着；优化稿和其余小节分开', async () => {
+    const { parseReview } = await import('@/lib/result-cards');
+    const r = parseReview(REVIEW)!;
+    expect(r.score).toBe('8.2');
+    expect(r.grade).toBe('良好');
+    expect(r.issues).toEqual([
+      { level: 'must', old: '家人们，今天给大家揭秘', why: '「家人们」是档案里标的不喜欢的称呼', fix: '凌晨四点，车间的灯先亮了。' },
+      { level: 'suggest', old: '喜欢的话点个关注吧', why: '用问题收尾更自然', fix: '你最想看哪道工序？' },
+    ]);
+    expect(r.revised).toBe('凌晨四点，车间的灯先亮了。');
+    expect(r.rest).toContain('总评');
+    expect(r.rest).toContain('纯文字文案');
+    expect(r.rest).not.toContain('问题清单');
+  });
+
+  it('审稿：没有问题清单或优化稿就不用卡片', async () => {
+    const { parseReview } = await import('@/lib/result-cards');
+    expect(parseReview('### 1. 总评\n还行')).toBeNull();
+  });
+
+  it('内容规划：方向卡和配比（按视频目的 × 本月条数加）', async () => {
+    const { parsePlanCards } = await import('@/lib/result-cards');
+    const r = parsePlanCards('### 方向1：工序\n- **视频目的**：流量型\n- **本月条数**：6 条\n\n### 方向2：老板娘\n- **视频目的**：人设型\n- **本月条数**：4 条\n\n### 方向3：挑毛衣\n- **视频目的**：流量型\n- **本月条数**：2 条')!;
+    expect(r.cards.map((c) => [c.title, c.role, c.count])).toEqual([['工序', '流量型', 6], ['老板娘', '人设型', 4], ['挑毛衣', '流量型', 2]]);
+    expect(r.mix).toEqual([{ role: '流量型', n: 8 }, { role: '人设型', n: 4 }]);
+  });
+
+  it('成交理由：每张卡的一句话从「为什么成立」和不太适用那一行取', async () => {
+    const { dealReasonNotes } = await import('@/lib/result-cards');
+    const n = dealReasonNotes('## 适用的成交理由\n\n### 1. 性价比 · 9分\n\n**为什么成立**：工厂直出\n\n## 不太适用\n\n- 颜值高（2分）：不是主打设计款');
+    expect(n.get('性价比')).toBe('工厂直出');
+    expect(n.get('颜值高')).toBe('不是主打设计款');
+  });
+
+  it('页面接上了；成交理由的勾选和保存挪到卡片上，左栏不再列一遍', () => {
+    expect(read('app/dashboard/review/page.tsx')).toContain('renderBody={(view) => (parseReview(view) ? <ReviewCards view={view} /> : null)}');
+    expect(read('app/dashboard/content-plan/page.tsx')).toContain('renderBody={(view, ctx) => (parsePlanCards(view) ? <PlanCards view={view} context={ctx} /> : null)}');
+    const deal = read('app/dashboard/deal-reason/page.tsx');
+    expect(deal).toContain('<DealReasonCards view={view} selected={selected} onToggle={toggle} onSave={handleSave}');
+    expect(deal).not.toContain('选择要用的成交理由');
+  });
+});

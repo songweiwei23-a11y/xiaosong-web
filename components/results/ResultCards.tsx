@@ -9,7 +9,8 @@ import { Card, CheckBox, Tag, cx } from "@/components/kit";
 import { useResultToolbarSlot } from "@/components/workspace/resultSlots";
 import { usePickFlow } from "@/components/workspace/usePickFlow";
 import type { CreationContext, CreationTarget } from "@/lib/creation-flow";
-import { parseDirectionCards, parseShotTable, parseTitleCards } from "@/lib/result-cards";
+import { dealReasonNotes, parseDirectionCards, parsePlanCards, parseReview, parseShotTable, parseTitleCards, type DealCardData } from "@/lib/result-cards";
+import { parseDealReasons } from "@/lib/deal-reasons";
 
 /**
  * 各板块的结果卡（界面还原阶段 4，2026-11-23）：标题卡、方向卡、分镜表。
@@ -222,6 +223,172 @@ export function ShotTable({ view }: { view: string }) {
         )}
       </Card>
       <RestDoc text={parsed.after} />
+    </div>
+  );
+}
+
+/* ---------------- 内容规划（设计稿 P0ContentPlan：配比条 + 两列方向卡） ---------------- */
+
+const ROLE_COLOR: Record<string, string> = { 流量型: "#7C3AED", 人设型: "#0EA5E9", 变现型: "#F472B6" };
+const ROLE_JOB: Record<string, string> = { 流量型: "拉新", 人设型: "立信任", 变现型: "带成交" };
+
+export function PlanCards({ view, context }: { view: string; context?: CreationContext }) {
+  const parsed = parsePlanCards(view);
+  const flow = usePickFlow({ view, parts: parsed?.parts, source: "content-plan", noun: "方向", context });
+  if (!parsed) return null;
+  const total = parsed.mix.reduce((n, m) => n + m.n, 0);
+  return (
+    <div className="space-y-3">
+      <PickToolbar flow={flow} noun="方向" unit="个" next={{ target: "direction", label: "去出思路" }} />
+      {parsed.parts.intro.trim() && <RestDoc text={parsed.parts.intro} />}
+      {total > 0 && (
+        <Card className="px-5 py-4">
+          <div className="flex items-baseline gap-2"><h3 className="text-[14px] font-semibold text-foreground">配比</h3><span className="text-[12px] text-muted-foreground">共 {total} 条，按各方向的条数加起来</span></div>
+          <div className="mt-3 flex h-3 overflow-hidden rounded-full" aria-hidden>
+            {parsed.mix.map((m) => <i key={m.role} style={{ width: `${(m.n / total) * 100}%`, background: ROLE_COLOR[m.role] }} />)}
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted-foreground">
+            {parsed.mix.map((m) => (
+              <span key={m.role} className="inline-flex items-center gap-1.5">
+                <i className="h-2 w-2 rounded-full" style={{ background: ROLE_COLOR[m.role] }} />
+                <span className="text-foreground">{m.role} {m.n} 条</span>{ROLE_JOB[m.role]}
+              </span>
+            ))}
+          </div>
+        </Card>
+      )}
+      <div className="grid gap-3 xl:grid-cols-2">
+        {parsed.cards.map((c) => {
+          const on = flow.picked.has(c.id);
+          return (
+            <Card key={c.id} as="article" className={cx("flex gap-3 px-[18px] py-4 transition-shadow", on && "!border-primary shadow-[0_0_0_3px_hsl(var(--primary)/0.14)]")}>
+              <CheckBox checked={on} onChange={(v) => flow.toggle(c.id, v)} label={`选择：${c.title}`} />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <b className="mr-1 text-[15px] font-semibold leading-snug text-foreground">{c.title}</b>
+                  {c.role && <Tag status="primary">{c.role}</Tag>}
+                  {c.count && <Tag>{c.count} 条</Tag>}
+                </div>
+                {c.scope && <p className="mt-1.5 line-clamp-3 text-[12.5px] leading-relaxed text-muted-foreground">{c.scope}</p>}
+                {(c.type || c.rhythm) && <p className="mt-1 text-[11.5px] text-muted-foreground">{[c.type, c.rhythm].filter(Boolean).join(" · ")}</p>}
+                <FullText body={c.item.body} board="内容规划" />
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+      <RestDoc text={parsed.parts.footer} />
+    </div>
+  );
+}
+
+/* ---------------- 审稿（设计稿 P0Review：三个分数块 + 问题卡改前改后 + 改后整稿） ---------------- */
+
+const LEVEL: Record<string, { text: string; status: "danger" | "warn" | "neutral" }> = {
+  must: { text: "必须改", status: "danger" },
+  suggest: { text: "建议改", status: "warn" },
+  nice: { text: "锦上添花", status: "neutral" },
+};
+
+export function ReviewCards({ view }: { view: string }) {
+  const parsed = parseReview(view);
+  if (!parsed) return null;
+  const must = parsed.issues.filter((i) => i.level === "must").length;
+  const tiles = [
+    { label: "综合得分", value: parsed.score ?? "—", unit: parsed.score ? `分${parsed.grade ? ` · ${parsed.grade}` : ""}` : "", danger: false },
+    { label: "发现问题", value: String(parsed.issues.length), unit: "处", danger: false },
+    { label: "必须改", value: String(must), unit: "处", danger: must > 0 },
+  ];
+  return (
+    <div className="space-y-3">
+      <Toolbar meta={`发现 ${parsed.issues.length} 处${must ? ` · 必须改 ${must} 处` : ""}`} />
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {tiles.map((t) => (
+          <Card key={t.label} className="px-4 py-3">
+            <small className="block text-[11.5px] text-muted-foreground">{t.label}</small>
+            <b className={cx("text-[26px] font-bold tabular-nums", t.danger ? "text-rose-600 dark:text-rose-400" : "text-foreground")}>{t.value}</b>
+            {t.unit && <span className="ml-1 text-[12px] text-muted-foreground">{t.unit}</span>}
+          </Card>
+        ))}
+      </div>
+      <div className="grid gap-3 xl:grid-cols-2">
+        <div className="space-y-2.5">
+          {parsed.issues.map((it, i) => (
+            <Card key={i} as="article" className="px-4 py-3.5">
+              <div className="flex items-center gap-2">
+                {it.level && <Tag status={LEVEL[it.level].status}>{LEVEL[it.level].text}</Tag>}
+                <span className="text-[11.5px] text-muted-foreground">第 {i + 1} 处</span>
+              </div>
+              {it.old && <div className="mt-2 rounded-[10px] bg-rose-500/10 px-3 py-2 text-[13px] text-foreground line-through decoration-rose-400/60">{it.old}</div>}
+              {it.fix && <div className="mt-1.5 rounded-[10px] bg-emerald-500/10 px-3 py-2 text-[13px] font-medium text-foreground">{it.fix}</div>}
+              {it.why && <p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">{it.why}</p>}
+            </Card>
+          ))}
+        </div>
+        <RestDoc title="改后整稿" text={parsed.revised} />
+      </div>
+      <RestDoc text={parsed.rest} />
+    </div>
+  );
+}
+
+/* ---------------- 成交理由（设计稿 P0DealReason：三档理由卡，勾选的就是要保存的那几个） ---------------- */
+
+const DEAL_TAG = {
+  ok: { text: "适用", status: "ok" as const },
+  maybe: { text: "可能", status: "warn" as const },
+  no: { text: "不适用", status: "neutral" as const },
+};
+
+export function DealReasonCards({ view, selected, onToggle, onSave, saving, saveLabel }: {
+  view: string;
+  /** 页面已有的勾选（和左栏「选择要用的成交理由」同一份） */
+  selected: string[];
+  onToggle: (label: string) => void;
+  onSave: () => void;
+  saving: boolean;
+  saveLabel: string;
+}) {
+  const [onlyFit, setOnlyFit] = useState(false);
+  const { applicable, notApplicable } = parseDealReasons(view);
+  if (applicable.length + notApplicable.length < 3) return null;
+  const notes = dealReasonNotes(view);
+  const noteOf = (label: string) => notes.get(label) ?? [...notes.entries()].find(([k]) => k.includes(label))?.[1] ?? null;
+  const cards: DealCardData[] = [
+    ...applicable.map((r) => ({ label: r.label, score: r.score, status: "ok" as const, note: noteOf(r.label) })),
+    ...notApplicable
+      .map((r) => ({ label: r.label, score: r.score, status: (r.score >= 4 ? "maybe" : "no") as "maybe" | "no", note: noteOf(r.label) }))
+      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0)),
+  ];
+  const shown = onlyFit ? cards.filter((c) => c.status === "ok") : cards;
+  const n = (s: DealCardData["status"]) => cards.filter((c) => c.status === s).length;
+  const suggest = view.match(/^#{1,3}\s*建议主打[\s\S]*$/m)?.[0] ?? "";
+  return (
+    <div className="space-y-3">
+      <Toolbar meta={`适用 ${n("ok")} · 可能 ${n("maybe")} · 不适用 ${n("no")}`}>
+        <button type="button" onClick={() => setOnlyFit((v) => !v)} className={OBTN} aria-pressed={onlyFit}>{onlyFit ? "看全部" : "只看适用"}</button>
+        <button type="button" onClick={onSave} disabled={saving || selected.length === 0} className={GBTN}>
+          {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />}{saveLabel}
+        </button>
+      </Toolbar>
+      <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+        {shown.map((c) => {
+          const on = selected.includes(c.label);
+          return (
+            <Card key={c.label} as="article" className={cx("flex gap-2.5 px-4 py-3 transition-shadow", on && "!border-primary shadow-[0_0_0_3px_hsl(var(--primary)/0.14)]", c.status === "no" && !on && "opacity-60")}>
+              <CheckBox checked={on} onChange={() => onToggle(c.label)} label={`选择：${c.label}`} />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <b className="text-[14px] font-semibold text-foreground">{c.label}</b>
+                  <Tag status={DEAL_TAG[c.status].status}>{DEAL_TAG[c.status].text}{c.score !== null ? ` ${c.score} 分` : ""}</Tag>
+                </div>
+                {c.note && <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">{c.note}</p>}
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+      <RestDoc text={suggest} />
     </div>
   );
 }

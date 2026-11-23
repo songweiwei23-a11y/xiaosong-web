@@ -1,5 +1,7 @@
 "use client";
 
+import { PlanCards } from "@/components/results/ResultCards";
+import { parsePlanCards } from "@/lib/result-cards";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CalendarRange, Loader2 } from "lucide-react";
@@ -275,6 +277,8 @@ export default function ContentPlanPage() {
       }
     >
       <ResultPanel
+        // 内容规划（设计稿 P0ContentPlan）：配比条 + 可勾选的方向卡；拆不出来照旧文档卡
+        renderBody={(view, ctx) => (parsePlanCards(view) ? <PlanCards view={view} context={ctx} /> : null)}
         result={result}
         isGenerating={running}
         finishing={finishing}
