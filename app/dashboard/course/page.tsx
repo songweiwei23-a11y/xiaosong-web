@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Award, BookOpen, Check, ChevronDown, Lock, Map as MapIcon, RotateCcw, Star, Trophy } from "lucide-react";
+import { ArrowRight, Award, BookOpen, Check, ChevronDown, GraduationCap, Lock, Map as MapIcon, RotateCcw, Star, Trophy } from "lucide-react";
 import { COURSE_MINUTES, COURSE_TOTAL, LESSONS, TOTAL_STARS, badgesFor, graduated, type Lesson } from "@/lib/newbie-course";
 import { useCourseProgress } from "@/hooks/useCourseProgress";
 import { useCourseStars } from "@/hooks/useCourseStars";
@@ -31,60 +31,71 @@ export default function CoursePage() {
   const badges = badgesFor(passed, stars);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-9">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[26px] font-semibold tracking-tight text-foreground sm:text-[28px]">抖音新手课</h1>
-          <p className="mt-1.5 text-[14px] text-muted-foreground">
-            {COURSE_TOTAL} 关，每关 3～4 分钟，一共约 {COURSE_MINUTES} 分钟。读要点、答一题，答对就过关；再玩个小挑战，多拿星。
-          </p>
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-8 sm:py-7">
+      {/* 页头横幅（2026-11-23 界面还原阶段 8，设计稿 P0Course）：标题、进度、星星、成就都在横幅里 */}
+      <header className="hero-surface rounded-[22px] px-5 py-5 sm:px-7 sm:py-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-4">
+            <span className="hero-glass flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-[15px]">
+              <GraduationCap className="h-6 w-6" aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-[21px] font-bold tracking-wide sm:text-[24px]">抖音新手课</h1>
+              <p className="mt-1 text-[13px] leading-relaxed text-white/85">
+                {COURSE_TOTAL} 关，每关 3～4 分钟，一共约 {COURSE_MINUTES} 分钟。读要点、答一题，答对就过关；再玩个小挑战，多拿星。
+              </p>
+            </div>
+          </div>
+          <div className="hero-glass flex rounded-[12px] p-1 text-[13px]">
+            {([
+              { id: "map", label: "闯关", icon: MapIcon },
+              { id: "review", label: "复习目录", icon: BookOpen },
+            ] as const).map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                aria-pressed={tab === t.id}
+                className={`flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 ${tab === t.id ? "bg-white font-semibold text-[hsl(var(--hero-ink))]" : "text-white/85 hover:text-white"}`}
+              >
+                <t.icon className="h-4 w-4" />
+                {t.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="flex rounded-xl border border-border/70 p-1 text-[13px]">
-          {([
-            { id: "map", label: "闯关", icon: MapIcon },
-            { id: "review", label: "复习目录", icon: BookOpen },
-          ] as const).map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              aria-pressed={tab === t.id}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${tab === t.id ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              <t.icon className="h-4 w-4" />
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </header>
 
-      <div className="mt-5 flex items-center gap-3">
-        <div className="h-2 flex-1 overflow-hidden rounded-full bg-foreground/10">
-          <div className="brand-gradient h-full rounded-full transition-all" style={{ width: `${(passed / COURSE_TOTAL) * 100}%` }} />
+        <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_auto]">
+          <div className="hero-glass rounded-[14px] px-4 py-3">
+            <div className="flex items-center justify-between text-[12px] text-white/85">
+              <span>进度</span>
+              <span className="tabular-nums">已过 <b className="text-[15px] text-white">{passed}</b> / {COURSE_TOTAL} 关</span>
+            </div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/20">
+              <div className="h-full rounded-full bg-white transition-all" style={{ width: `${(passed / COURSE_TOTAL) * 100}%` }} />
+            </div>
+          </div>
+          <div className="hero-glass flex items-center gap-2 rounded-[14px] px-4 py-3 text-[13px]">
+            <Star className="h-5 w-5 fill-amber-300 text-amber-300" />
+            星星 <b className="text-[18px] tabular-nums">{totalStars}</b><span className="text-white/75">/ {TOTAL_STARS}</span>
+          </div>
         </div>
-        <span className="text-[13px] tabular-nums text-muted-foreground">{passed} / {COURSE_TOTAL} 关</span>
-      </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2.5 text-[13px]">
-        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-          <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-          星星 <b className="tabular-nums text-foreground">{totalStars}</b> / {TOTAL_STARS}
-        </span>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="mt-3 flex flex-wrap gap-1.5">
           {badges.map((b) => (
             <span
               key={b.id}
               title={b.hint}
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[12px] ${
-                b.earned ? "border-amber-400/60 bg-amber-400/15 text-foreground" : "border-border/60 text-muted-foreground/70"
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] ${
+                b.earned ? "bg-white font-semibold text-[hsl(var(--hero-ink))]" : "border border-white/25 text-white/70"
               }`}
             >
               <Award className="h-3 w-3" />
               {b.label}
-              {!b.earned && <span className="text-[11px] text-muted-foreground/60">· {b.hint}</span>}
+              {!b.earned && <span className="text-[11px] text-white/55">· {b.hint}</span>}
             </span>
           ))}
         </div>
-      </div>
+      </header>
 
       {done && (
         <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-400/50 bg-amber-400/10 p-4">

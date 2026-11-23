@@ -109,7 +109,7 @@ export default function GatePage() {
           <button
             type="submit"
             disabled={busy || !text.trim()}
-            className="h-10 w-full rounded-xl bg-primary text-[14px] font-medium text-primary-foreground disabled:opacity-50"
+            className="btn-brand h-10 w-full rounded-xl text-[14px] font-semibold disabled:opacity-50"
           >
             {busy ? "进入中…" : "进入"}
           </button>

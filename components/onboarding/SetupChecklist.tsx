@@ -24,6 +24,8 @@ export function SetupChecklist({ steps }: { steps: SetupStep[] }) {
   return (
     <div className="mx-auto max-w-2xl">
       <header className="mb-8 text-center">
+        {/* 设计稿 P0Onboarding：开字印章 + 标题 + 进度（2026-11-23 界面还原阶段 8） */}
+        <div aria-hidden className="brand-seal mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-[16px] font-brand text-[24px] text-white">开</div>
         <h1 className="text-[28px] font-semibold tracking-tight text-foreground">
           {allDone ? '地基打好了' : '先花几分钟打个地基'}
         </h1>
@@ -36,7 +38,7 @@ export function SetupChecklist({ steps }: { steps: SetupStep[] }) {
         <div className="mx-auto mt-5 flex max-w-xs items-center gap-3">
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-foreground/10">
             <div
-              className="h-full rounded-full bg-primary transition-all duration-500"
+              className="brand-gradient h-full rounded-full transition-all duration-500"
               style={{ width: `${(done / Math.max(1, total)) * 100}%` }}
             />
           </div>
@@ -52,21 +54,17 @@ export function SetupChecklist({ steps }: { steps: SetupStep[] }) {
           return (
             <div
               key={s.key}
-              className={`rounded-2xl border p-4 sm:p-5 transition-colors ${
-                s.done
-                  ? 'border-border bg-foreground/[0.02]'
-                  : isNext
-                    ? 'border-primary/40 bg-primary/[0.06]'
-                    : 'border-border bg-foreground/[0.02] opacity-60'
+              className={`glass-panel rounded-[20px] p-4 transition-colors sm:p-5 ${
+                s.done ? '' : isNext ? '!border-primary shadow-[0_0_0_3px_hsl(var(--primary)/0.14)]' : 'opacity-60'
               }`}
             >
               <div className="flex items-start gap-4">
                 <span
                   className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-medium ${
                     s.done
-                      ? 'bg-primary/15 text-primary'
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                       : isNext
-                        ? 'bg-primary text-primary-foreground'
+                        ? 'brand-gradient text-white'
                         : 'bg-foreground/10 text-muted-foreground'
                   }`}
                 >
@@ -92,7 +90,7 @@ export function SetupChecklist({ steps }: { steps: SetupStep[] }) {
                     href={s.href}
                     className={`shrink-0 rounded-xl px-4 py-2 text-[13px] font-medium ${
                       isNext
-                        ? 'bg-primary text-primary-foreground'
+                        ? 'btn-brand font-semibold'
                         : 'glass-panel text-muted-foreground'
                     }`}
                   >

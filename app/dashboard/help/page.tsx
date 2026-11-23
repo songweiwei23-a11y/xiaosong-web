@@ -709,18 +709,21 @@ const SECTIONS = [
 
 export default function HelpPage() {
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
       <PageHeader title="使用说明" subtitle="每个板块怎么点、填什么、出来什么，下一步去哪个板块。照着做一遍，就能把开物用顺。" />
 
-      <nav aria-label="本页目录" className="glass-panel mb-5 flex flex-wrap gap-2 rounded-2xl p-4">
+      {/* 左目录右正文（2026-11-23 界面还原阶段 8，设计稿 P0Help）：电脑上目录钉在左边，手机上照旧一排胶囊 */}
+      <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start lg:gap-5">
+      <nav aria-label="本页目录" className="glass-panel mb-5 flex flex-wrap gap-2 rounded-[20px] p-4 lg:sticky lg:top-4 lg:mb-0 lg:flex-col lg:flex-nowrap lg:gap-0.5 lg:p-3">
         {SECTIONS.map((s) => (
-          <a key={s.id} href={`#${s.id}`} className="rounded-full border border-border/70 px-3 py-1 text-[12.5px] text-muted-foreground hover:text-foreground">
+          <a key={s.id} href={`#${s.id}`} className="rounded-full border border-border/70 px-3 py-1 text-[12.5px] text-muted-foreground hover:text-foreground lg:rounded-[10px] lg:border-0 lg:py-2 lg:text-[13px] lg:hover:bg-primary/10 lg:hover:text-primary">
             {s.label}
           </a>
         ))}
       </nav>
+      <div className="min-w-0">
 
-      <section id="first-run" className="glass-panel scroll-mt-20 mb-5 rounded-2xl p-5">
+      <section id="first-run" className="glass-panel scroll-mt-20 mb-5 rounded-[20px] p-5">
         <h2 className="text-[17px] font-semibold text-foreground">第一次用：照着做</h2>
         <p className="mb-4 mt-1 text-[12.5px] text-muted-foreground">
           这十步是一个新号从头到尾的顺序。已经做过的跳过就行；每一步都写了点哪里、填什么、会得到什么、下一步去哪。
@@ -743,7 +746,7 @@ export default function HelpPage() {
         </ol>
       </section>
 
-      <section id="lanes" className="glass-panel scroll-mt-20 mb-5 rounded-2xl p-5">
+      <section id="lanes" className="glass-panel scroll-mt-20 mb-5 rounded-[20px] p-5">
         <h2 className="text-[17px] font-semibold text-foreground">板块怎么配合</h2>
         <p className="mb-4 mt-1 text-[12.5px] text-muted-foreground">
           板块分五条线，每条线里的顺序就是推荐的用法。箭头后面的板块，前面的结果会带过去。跨线也可以：比如拆解完的报告直接去二创，不必先回到地基。
@@ -767,7 +770,7 @@ export default function HelpPage() {
         </div>
       </section>
 
-      <section id="handoff" className="glass-panel scroll-mt-20 mb-5 rounded-2xl p-5">
+      <section id="handoff" className="glass-panel scroll-mt-20 mb-5 rounded-[20px] p-5">
         <h2 className="text-[17px] font-semibold text-foreground">结果怎么带去下一步</h2>
         <p className="mb-4 mt-1 text-[12.5px] text-muted-foreground">
           板块之间不用复制粘贴。下面是结果页上每个按钮的用法。
@@ -782,7 +785,7 @@ export default function HelpPage() {
         </div>
       </section>
 
-      <section id="guide" className="glass-panel scroll-mt-20 mb-5 rounded-2xl p-5">
+      <section id="guide" className="glass-panel scroll-mt-20 mb-5 rounded-[20px] p-5">
         <h2 className="text-[17px] font-semibold text-foreground">每个板块怎么用</h2>
         <p className="mb-4 mt-1 text-[12.5px] text-muted-foreground">
           点板块名展开。每个板块都写了：怎么用（按顺序点）、填什么、得到什么、接下来去哪。侧栏的顺序和这里一致。
@@ -842,7 +845,7 @@ export default function HelpPage() {
         </div>
       </section>
 
-      <section id="scenarios" className="glass-panel scroll-mt-20 mb-5 rounded-2xl p-5">
+      <section id="scenarios" className="glass-panel scroll-mt-20 mb-5 rounded-[20px] p-5">
         <h2 className="text-[17px] font-semibold text-foreground">常见场景怎么走</h2>
         <p className="mb-4 mt-1 text-[12.5px] text-muted-foreground">不知道从哪里开始，就找和你眼下情况最接近的一条，照箭头走。</p>
         <div className="space-y-4">
@@ -863,7 +866,7 @@ export default function HelpPage() {
         </div>
       </section>
 
-      <section id="quota" className="glass-panel scroll-mt-20 mb-5 rounded-2xl p-5">
+      <section id="quota" className="glass-panel scroll-mt-20 mb-5 rounded-[20px] p-5">
         <h2 className="mb-1 text-[17px] font-semibold text-foreground">额度与会员</h2>
         <p className="mb-4 text-[12.5px] text-muted-foreground">
           下面的数字是每个板块的上限。开通与续费在「会员中心」。
@@ -899,7 +902,7 @@ export default function HelpPage() {
         </ul>
       </section>
 
-      <section id="faq" className="glass-panel scroll-mt-20 mb-5 rounded-2xl p-5">
+      <section id="faq" className="glass-panel scroll-mt-20 mb-5 rounded-[20px] p-5">
         <h2 className="mb-4 text-[17px] font-semibold text-foreground">常见问题</h2>
         <div className="space-y-4">
           {FAQ.map((f) => (
@@ -917,6 +920,8 @@ export default function HelpPage() {
           加客服微信 <span className="select-all font-medium text-foreground">{SUPPORT_WECHAT}</span>，说清楚你在哪个板块、点了哪个按钮、看到了什么提示，最好附一张截图，方便更快定位。
         </p>
       </section>
+      </div>
+      </div>
     </div>
   );
 }
