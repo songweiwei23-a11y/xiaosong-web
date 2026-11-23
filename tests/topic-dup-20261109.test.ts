@@ -27,7 +27,8 @@ describe('查重的提示词和结果', () => {
 
 describe('页面怎么用', () => {
   it('定稿后才查（核对润色期间不查）；有做过的才查；同一批只查一次；只标不改', () => {
-    expect(readCode('app/dashboard/topic/page.tsx')).toMatch(/dupCheck=\{!finishing && !!selectedProfileId && !!creatorContext\.doneList\?\.length \? selectedProfileId : null\}/);
+    // 2026-11-23 阶段 4：选题卡和「挑一条接着做」共用同一个条件（topicDupCheck）
+    expect(readCode('app/dashboard/topic/page.tsx')).toContain('const topicDupCheck = !finishing && !!selectedProfileId && !!creatorContext.doneList?.length ? selectedProfileId : null;');
     const list = readCode('components/workspace/TopicList.tsx');
     expect(list).toMatch(/const cached = dupCache\.get\(dupKey\)/);
     expect(list).toMatch(/（换不换你定）/);

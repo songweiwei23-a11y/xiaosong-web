@@ -31,7 +31,7 @@ describe('要你处理：排队顺序和第一条实心按钮', () => {
       ...base,
       published: [work({ id: 'p1', title: '199 的毛衣', shoot_status: 'published', published_at: new Date(now - 3 * DAY).toISOString() })],
       tasks: [{ id: 't', task_type: '脚本生成#abc', status: 'recoverable_failed', stage: '', created_at: '' }],
-      quota: { planName: '专业会员', monthUsed: 46, tightest: { featureName: '脚本生成', used: 117, total: 120, remaining: 3, percentage: 97.5 } },
+      quota: { planName: '专业会员', monthUsed: 46, tightest: { featureName: '脚本生成', used: 117, total: 120, remaining: 3, percentage: 97.5 }, features: null, totalLimit: 0, totalUsed: 117 },
       counts: { active: 2, toShoot: 1, published: 1 },
     };
     const todos = buildTodos(s, [step('profile', true), step('brief', false)], now);
@@ -49,7 +49,7 @@ describe('要你处理：排队顺序和第一条实心按钮', () => {
     const s: ShellStatus = {
       ...base,
       tasks: [{ id: 't', task_type: '选题策划', status: 'generating', stage: '', created_at: '' }],
-      quota: { planName: '专业会员', monthUsed: 3, tightest: { featureName: '选题策划', used: 3, total: 120, remaining: 117, percentage: 2.5 } },
+      quota: { planName: '专业会员', monthUsed: 3, tightest: { featureName: '选题策划', used: 3, total: 120, remaining: 117, percentage: 2.5 }, features: null, totalLimit: 0, totalUsed: 3 },
     };
     expect(buildTodos(s, [], now)).toEqual([]);
   });

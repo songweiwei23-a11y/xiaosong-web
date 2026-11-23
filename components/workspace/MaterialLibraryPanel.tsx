@@ -109,7 +109,7 @@ export function MaterialLibraryPanel({ profileId, defaultOpen = false }: { profi
   const editable = !!data?.editable;
 
   return (
-    <CollapsibleSection title={`素材库（${total}）· 方向和规划从这里取材${gapCount ? ` · 缺 ${gapCount} 类` : ""}`} defaultOpen={defaultOpen}>
+    <CollapsibleSection numbered={false} title={`素材库（${total}）· 方向和规划从这里取材${gapCount ? ` · 缺 ${gapCount} 类` : ""}`} defaultOpen={defaultOpen}>
       <p className="mb-2 text-[11.5px] leading-snug text-muted-foreground">
         按档案、前采和账号近况整理出的人、货、场和客人时刻。每次生成方向、规划，都从这里给每个方向分一组出发点。不对的改掉，没写到的加上，不想拍的标「不要用」。改过、加过的记为「编导确认」，档案改了重新整理也会保留。
       </p>

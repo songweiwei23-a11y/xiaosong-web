@@ -11,6 +11,7 @@ import { draftFromBody, draftFromItem, saveToLibrary } from '@/lib/library';
 import { buildCreationHandoff, creationScript, CREATION_DESTINATIONS, CREATION_SOURCES, RECOMMENDED_NEXT, type CreationContext, type CreationTarget } from '@/lib/creation-flow';
 import { defaultPickIds, itemsNoun, selectionBody, splitCreationItems } from '@/lib/creation-items';
 import { selectedCreationContext } from '@/lib/creation-selection';
+import { useSharedPicks } from './resultSlots';
 import { factsFromBody, nextSteps } from '@/lib/next-steps';
 
 const NEXT_BY_NOUN: Record<string, CreationTarget[]> = {
@@ -51,7 +52,10 @@ export function CreationLinks({ body, context, heading = '继续创作 · 内容
   // 审稿的总评、评分和问题清单是报告章节，不能当成几份脚本供选择。
   const parts = useMemo(() => singleDocument ? splitCreationItems('') : source === 'review' ? splitCreationItems(creationScript('review', body)) : splitCreationItems(body), [body, source, singleDocument]);
   const selectable = parts.items.length >= 2;
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(defaultPickIds(parts)));
+  const [localPicked, setPicked] = useState<Set<string>>(() => new Set(defaultPickIds(parts)));
+  // 结果区上方有选题卡在管勾选时（resultSlots，2026-11-23 阶段 4），用卡片上的勾选，这里不再列一遍勾选框
+  const sharedPicks = useSharedPicks(body);
+  const picked = sharedPicks ?? localPicked;
   const noun = selectable ? itemsNoun(parts.items) : '';
   /*
    * 认出是选题/方向/方案/脚本时直接展开勾选列表；认不出类型的普通条目（报告小节、附件清单……）
@@ -83,7 +87,7 @@ export function CreationLinks({ body, context, heading = '继续创作 · 内容
    * 收藏到素材库（2026-10-02）。勾选列表展开着就一条一条存（一批 5 个选题 → 素材库里 5 条选题，能单独取用）；
    * 整份内容、或者折叠着的普通条目存成一条——一份定位报告不该被拆成十几块。
    */
-  const pickMode = selectable && pickOpen;
+  const pickMode = selectable && (pickOpen || !!sharedPicks);
   // 拆解的二创结构不显示在正文里，但要随正文整份带到其他板块（1:1 复刻靠它）
   const withStructure = (text: string) => context?.structure ? `${text}\n\n${context.structure}` : text;
   const partialEdit = source === 'title' ? source : source === 'growth' && context?.topic ? source
@@ -140,8 +144,9 @@ export function CreationLinks({ body, context, heading = '继续创作 · 内容
         <Star className={`h-3.5 w-3.5 ${fav === 'done' ? 'fill-current' : ''}`} />{favLabel}
       </button>}
     </div>
-    {selectable && !pickOpen && <button type="button" onClick={() => setPickOpen(true)} className="mb-3 flex items-center gap-1 text-[12px] text-primary">这份结果里有 {parts.items.length} 条，只带其中几条？<ChevronDown className="h-3.5 w-3.5" /></button>}
-    {selectable && pickOpen && <div className="mb-3">
+    {selectable && sharedPicks && <p className="mb-3 text-[12px] text-muted-foreground">在上面的选题卡里勾了 <span className="font-medium text-foreground">{picked.size}/{parts.items.length}</span> 条：{allPicked ? "整份带过去" : `只带勾中的 ${picked.size} 条`}，再点下面的板块</p>}
+    {selectable && !sharedPicks && !pickOpen && <button type="button" onClick={() => setPickOpen(true)} className="mb-3 flex items-center gap-1 text-[12px] text-primary">这份结果里有 {parts.items.length} 条，只带其中几条？<ChevronDown className="h-3.5 w-3.5" /></button>}
+    {selectable && !sharedPicks && pickOpen && <div className="mb-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <p className="text-[12px] text-foreground">勾选要带走的{noun}<span className="ml-1.5 text-muted-foreground">已选 {picked.size}/{parts.items.length}</span></p>
         <button type="button" onClick={() => setPicked(allPicked ? new Set() : new Set(parts.items.map((it) => it.id)))} className="text-[12px] text-primary">{allPicked ? '全不选' : '全选'}</button>

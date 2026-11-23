@@ -25,10 +25,12 @@ import { notifyGenerated } from "@/lib/upgrade";
 import { createWork, listWorks, type Work } from "@/lib/works";
 import { TopicList, type TopicStage } from "@/components/workspace/TopicList";
 import { TopicLibrary } from "@/components/workspace/TopicLibrary";
+import { TopicCards, parseTopicCards } from "@/components/topic/TopicCards";
 import { splitTopicSections, removeTopicSection, batchBelongsToProfile } from "@/lib/topic-library";
 import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
-import { INPUT_CLS, SELECT_CLS, TEXTAREA_CLS, GENERATE_BTN, chipCls } from "@/components/form/controls";
+import { INPUT_CLS, SELECT_CLS, TEXTAREA_CLS, chipCls } from "@/components/form/controls";
+import { GenerateFooter, Segmented } from "@/components/kit";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
 import { AccountUpdatesPanel } from "@/components/workspace/AccountUpdatesPanel";
 import { MaterialLibraryPanel } from "@/components/workspace/MaterialLibraryPanel";
@@ -47,7 +49,7 @@ import { useState, useEffect, useMemo } from "react";
 import { readTopicContract } from "@/lib/creation-tree";
 import { readDifyStream, FINISHING_NOTE, type TopicBatchStatus } from '@/lib/sse-stream';
 import { CommentQuestions } from '@/components/topic/CommentQuestions';
-import { Lightbulb, Loader2, Users, Target, Sparkles, Zap, Heart, DollarSign, Eye, Flame, FileText } from "lucide-react";
+import { Lightbulb, Users, Target, Sparkles, Zap, Heart, DollarSign, Eye, Flame, FileText } from "lucide-react";
 import ContinuousDialog from '@/components/ContinuousDialog';
 import { notify, confirmDialog } from '@/components/ui/feedback';
 import { VoiceInputButton } from '@/components/voice/VoiceInputButton';
@@ -692,11 +694,40 @@ export default function TopicPage() {
     settings: settingsForResult(result, history, currentSettings),
     originContent: originForResult(result, history, originContent || sourceReference),
   };
+  // 查重（lib/topic-dup）：核对润色做完、标题定下来以后再比，这个号有拍过、发过的才比
+  const topicDupCheck = !finishing && !!selectedProfileId && !!creatorContext.doneList?.length ? selectedProfileId : null;
+  const topicBodyOf = (title: string) => splitTopicSections(stripTopicQualityMetadata(result)).find((s) => s.title === title)?.body;
+  // 这批拆得出选题卡吗（ResultPanel 里用同一个函数判断）；拆得出就不再单列「挑一条接着做」
+  const cardsShown = !!result && !finishing && !!parseTopicCards(stripTopicQualityMetadata(result));
+  // 表单卡右上角的紫色小字：自动带上了什么（不报项数——带入的是档案和简报整段，数项数是凑数）
+  const formNote = autoSetup.preparing
+    ? "正在承接原方案…"
+    : autoSetup.settings.topic
+      ? "已承接原方案并自动配好"
+      : creatorContext.profile?.profile_name
+        ? "已自动带上账号档案"
+        : undefined;
   return (
     <WorkspaceLayout
+      formNote={formNote}
+      footer={
+        <GenerateFooter
+          onClick={handleGenerate}
+          disabled={autoSetup.preparing || contextLoading}
+          busy={isGenerating}
+          busyLabel="策划中…"
+          label={`生成 ${topicCount} 条选题`}
+          // 时长和下面「生成中」的估计（90 秒）、快速版的说明（一分钟）同一口径；只有生成成功才扣次数（api-guard 结算）
+          note={`${quickTopics ? "大约 1 分钟" : "大约 1 分半"} · 生成成功才扣 1 次`}
+        />
+      }
       sidebar={
         <>
-          <PageHeader title="选题策划" subtitle="结合账号定位与爆款元素，一次给出多条可直接拍的选题" />
+          <PageHeader
+            title="选题策划"
+            subtitle="结合账号定位与爆款元素，一次给出多条可直接拍的选题"
+            meta={sourceReference && sourceFrom ? `已带入：${sourceFrom}` : undefined}
+          />
           <GenerationTaskNotice state={generation} />
           {historyError && <p role="alert" className="mb-2 text-[12px] text-amber-600">{historyError} <button type="button" className="underline" onClick={() => void loadHistory()}>重试读取</button></p>}
           <AccountUpdatesPanel profileId={selectedProfileId || null} />
@@ -706,27 +737,17 @@ export default function TopicPage() {
             <button onClick={() => setSourceReference('')} className="mt-2 text-xs text-muted-foreground hover:text-foreground">清除参考内容</button>
           </CollapsibleSection>}
 
-          {/* 模式切换：分段控件比两个并排按钮干净，选中的那个才有实体感 */}
-          <div className="glass-panel flex gap-1 rounded-2xl p-1">
-            {([
-              { id: "quick", label: "⚡ 快速模式", hint: "用已存的档案和定位" },
-              { id: "custom", label: "🎨 自定义", hint: "手动填写所有字段" },
-            ] as const).map((m) => (
-              <button
-                key={m.id}
-                onClick={() => setMode(m.id)}
-                title={m.hint}
-                aria-pressed={mode === m.id}
-                className={`flex-1 rounded-xl py-2.5 text-[13px] font-medium transition-all ${
-                  mode === m.id
-                    ? "btn-brand"
-                    : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground"
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
+          {/* 模式切换：快速 = 用已存的档案和定位；自定义 = 手动填写账号情况和内容方向 */}
+          <Segmented
+            full
+            label="填写方式"
+            value={mode as "quick" | "custom"}
+            onChange={setMode}
+            options={[
+              { value: "quick", label: "快速模式 · 用档案" },
+              { value: "custom", label: "自定义 · 手动填" },
+            ]}
+          />
 
           {/*
             原来快速模式下有「个人档案 / 账号定位」两个必选下拉框。
@@ -855,7 +876,7 @@ export default function TopicPage() {
               stacked
               hint={tactic ? `已指定第 ${GROWTH_TACTICS.find((t) => t.name === tactic)?.no} 计` : directionSeed && !routeExplicit ? '按每条选题的素材和看点自动选择拍法' : ROUTE_HINTS[route]}
             >
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+              <div className="flex flex-wrap gap-[7px]">
                 {ROUTE_LIST.map((r) => {
                   const picked = !tactic && route === r;
                   return (
@@ -868,9 +889,7 @@ export default function TopicPage() {
                         setTactic("");
                       }}
                       aria-pressed={picked}
-                      className={`glass-interactive rounded-xl border px-2 py-1.5 text-center text-[11px] ${
-                        picked ? "glass-selected text-primary" : "glass-panel text-muted-foreground"
-                      }`}
+                      className={chipCls(picked)}
                     >
                       {r}
                     </button>
@@ -914,7 +933,7 @@ export default function TopicPage() {
             )}
           </CollapsibleSection>}
 
-          <CollapsibleSection title="爆款元素" defaultOpen>
+          <CollapsibleSection title="爆款元素" hint={selectedElements.length > 0 ? `已选 ${selectedElements.length} 个` : "不选就由 AI 挑"} defaultOpen>
             <Field
               label="爆款元素"
               optional
@@ -925,7 +944,7 @@ export default function TopicPage() {
                   : `不选就从八个里挑，每条${elementsPerTopic(difficulty) >= 2 ? "叠加 2" : "用 1"} 个（由下面的创意难度定）`
               }
             >
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <div className="flex flex-wrap gap-[7px]">
                 {explosiveElements.map((elem) => {
                   const picked = selectedElements.includes(elem.id);
                   return (
@@ -934,29 +953,22 @@ export default function TopicPage() {
                       onClick={() => toggleSelection(elem.id, selectedElements, setSelectedElements)}
                       aria-pressed={picked}
                       title={elem.desc}
-                      className={`glass-interactive rounded-xl border p-2 text-center ${
-                        picked ? "glass-selected" : "glass-panel"
-                      }`}
+                      className={chipCls(picked)}
                     >
-                      <elem.icon
-                        className={`mx-auto h-4 w-4 ${picked ? "text-primary" : "text-muted-foreground"}`}
-                      />
-                      <div
-                        className={`mt-1 text-[11px] font-medium leading-none ${
-                          picked ? "text-primary" : "text-muted-foreground"
-                        }`}
-                      >
-                        {elem.zhName}
-                      </div>
+                      <elem.icon className="h-3.5 w-3.5" aria-hidden />
+                      {elem.zhName}
                     </button>
                   );
                 })}
               </div>
               {elementNote && <p className="mt-1.5 text-[11.5px] text-amber-700 dark:text-amber-400">{elementNote}</p>}
             </Field>
+          </CollapsibleSection>
+
+          <CollapsibleSection title="这批选题的目的" defaultOpen>
 
             <Field
-              label="这批选题的目的"
+              label="目的"
               stacked
               hint={
                 topicRole === '按配比'
@@ -964,7 +976,7 @@ export default function TopicPage() {
                   : ROLE_SPECS[topicRole].job
               }
             >
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              <div className="flex flex-wrap gap-[7px]">
                 {(['按配比', ...CONTENT_ROLE_LIST] as const).map((r) => {
                   const picked = topicRole === r;
                   return (
@@ -972,9 +984,7 @@ export default function TopicPage() {
                       key={r}
                       onClick={() => setTopicRole(r)}
                       aria-pressed={picked}
-                      className={`glass-interactive rounded-xl border px-2 py-1.5 text-center text-[11px] ${
-                        picked ? "glass-selected text-primary" : "glass-panel text-muted-foreground"
-                      }`}
+                      className={chipCls(picked)}
                     >
                       {r}
                     </button>
@@ -1005,7 +1015,7 @@ export default function TopicPage() {
                     : "不选的话，变现型选题从档案卖点里找成交理由"
               }
             >
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+              <div className="flex flex-wrap gap-[7px]">
                 {ALL_DEAL_REASONS.map((r) => {
                   const picked = selectedDealReasons.includes(r.id);
                   return (
@@ -1014,9 +1024,7 @@ export default function TopicPage() {
                       onClick={() => toggleSelection(r.id, selectedDealReasons, setSelectedDealReasons)}
                       aria-pressed={picked}
                       title={r.desc}
-                      className={`glass-interactive rounded-xl border px-2 py-1.5 text-center text-[11px] ${
-                        picked ? "glass-selected text-primary" : "glass-panel text-muted-foreground"
-                      }`}
+                      className={chipCls(picked)}
                     >
                       {r.label}
                     </button>
@@ -1026,7 +1034,52 @@ export default function TopicPage() {
             </Field>
           </CollapsibleSection>
 
-          <CollapsibleSection title="进阶设置" defaultOpen={false}>
+          {/* 生成数量放在进阶设置前面（设计稿 T2：生成数量是最后一个编号段，进阶设置收在最底下） */}
+          <CollapsibleSection title="生成数量与难度" defaultOpen>
+            <Field label="生成数量">
+              <div className="flex flex-wrap gap-[7px]">
+                <button
+                  type="button"
+                  onClick={() => { setTopicCount(3); setQuickTopics(true); }}
+                  aria-pressed={quickTopics}
+                  className={chipCls(quickTopics)}
+                >
+                  3 条 · 快速版
+                </button>
+                {[5, 10, 15, 20].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => { setTopicCount(n); setQuickTopics(false); }}
+                    aria-pressed={!quickTopics && topicCount === n}
+                    className={chipCls(!quickTopics && topicCount === n)}
+                  >
+                    {n} 条
+                  </button>
+                ))}
+              </div>
+              {quickTopics && <p className="mt-1.5 text-[11.5px] text-muted-foreground">只出 3 条、每条写要点（目的、打法、开头、结构、结尾），大约一分钟出来；想看完整版就选 5 条以上</p>}
+            </Field>
+
+            <Field label="创意难度">
+              <div className="flex flex-wrap gap-[7px]">
+                {["容易执行", "中等创意", "高创意"].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setDifficulty(d)}
+                    aria-pressed={difficulty === d}
+                    className={chipCls(difficulty === d)}
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
+              {DIFFICULTY_HINTS[difficulty] && <p className="mt-1.5 text-[11.5px] text-muted-foreground">{DIFFICULTY_HINTS[difficulty]}</p>}
+            </Field>
+          </CollapsibleSection>
+
+          <CollapsibleSection title="进阶设置" hint="关键词、对标账号、爆款案例…" defaultOpen={false}>
             <Field label="关键词" optional stacked hint="想让选题围绕的具体词">
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                 <input value={keyword1} onChange={(e) => setKeyword1(e.target.value)} placeholder="关键词 1" className={INPUT_CLS} />
@@ -1083,73 +1136,6 @@ export default function TopicPage() {
               <CommentQuestions onPick={(text) => setPersonalRequirement((prev) => (prev ? `${prev}\n${text}` : text))} />
             </div>
           </CollapsibleSection>
-
-          <CollapsibleSection title="输出设置" defaultOpen>
-            <Field label="生成数量" optional>
-              <div className="glass-panel inline-flex gap-0.5 rounded-xl p-1">
-                <button
-                  onClick={() => { setTopicCount(3); setQuickTopics(true); }}
-                  aria-pressed={quickTopics}
-                  className={`rounded-lg px-3 py-1.5 text-[12px] transition-colors ${
-                    quickTopics
-                      ? "bg-primary/20 font-medium text-primary"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  快速 3 条
-                </button>
-                {[5, 10, 15, 20].map((n) => (
-                  <button
-                    key={n}
-                    onClick={() => { setTopicCount(n); setQuickTopics(false); }}
-                    aria-pressed={!quickTopics && topicCount === n}
-                    className={`rounded-lg px-3 py-1.5 text-[12px] transition-colors ${
-                      !quickTopics && topicCount === n
-                        ? "bg-primary/20 font-medium text-primary"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {n} 条
-                  </button>
-                ))}
-              </div>
-              {quickTopics && <p className="mt-1.5 text-[11.5px] text-muted-foreground">只出 3 条、每条写要点（目的、打法、开头、结构、结尾），大约一分钟出来；想看完整版就选 5 条以上</p>}
-            </Field>
-
-            <Field label="创意难度" optional>
-              <div className="glass-panel inline-flex gap-0.5 rounded-xl p-1">
-                {["容易执行", "中等创意", "高创意"].map((d) => (
-                  <button
-                    key={d}
-                    onClick={() => setDifficulty(d)}
-                    aria-pressed={difficulty === d}
-                    className={`rounded-lg px-3 py-1.5 text-[12px] transition-colors ${
-                      difficulty === d
-                        ? "bg-primary/20 font-medium text-primary"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {d}
-                  </button>
-                ))}
-              </div>
-              {DIFFICULTY_HINTS[difficulty] && <p className="mt-1.5 text-[11.5px] text-muted-foreground">{DIFFICULTY_HINTS[difficulty]}</p>}
-            </Field>
-          </CollapsibleSection>
-
-          <button onClick={handleGenerate} disabled={autoSetup.preparing || contextLoading || isGenerating} className={GENERATE_BTN}>
-            {isGenerating ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                策划中…
-              </>
-            ) : (
-              <>
-                <Lightbulb className="h-4 w-4" />
-                生成 {topicCount} 条选题
-              </>
-            )}
-          </button>
         </>
       }
     >
@@ -1182,6 +1168,16 @@ export default function TopicPage() {
           resultVersion={generation.task?.latest?.version}
           title="选题方案"
           flowContext={topicFlow}
+          // 选题卡（2026-11-23 界面还原阶段 4，设计稿 T2）：拆得出来就一条一张卡，拆不出来照旧 Markdown
+          renderBody={(view) => parseTopicCards(view) ? (
+            <TopicCards
+              view={view}
+              works={works}
+              dupCheck={topicDupCheck}
+              context={topicFlow}
+              onAction={(title, stage) => sendTopic(title, stage, topicBodyOf(title))}
+            />
+          ) : null}
           showStats={false}
           emptyIcon={Lightbulb}
           emptyTitle="填好条件就能出选题"
@@ -1262,16 +1258,16 @@ export default function TopicPage() {
       />
       )}
 
-      {/* 每一条选题单独送去下一个板块。新生成的、从历史里打开的旧批次都能用 */}
-      {!isGenerating && (
+      {/*
+        每一条选题单独送去下一个板块。新生成的、从历史里打开的旧批次都能用。
+        拆得出选题卡时，这三个出口和查重已经在每张卡上（TopicCards），这里不再列一遍
+      */}
+      {!isGenerating && !cardsShown && (
         <TopicList
           topics={parseTopicOptions(result)}
           works={works}
-          // 查重（lib/topic-dup）：核对润色做完、标题定下来以后再比，这个号有拍过、发过的才比
-          dupCheck={!finishing && !!selectedProfileId && !!creatorContext.doneList?.length ? selectedProfileId : null}
-          onAction={(title, stage) =>
-            sendTopic(title, stage, splitTopicSections(stripTopicQualityMetadata(result)).find((s) => s.title === title)?.body)
-          }
+          dupCheck={topicDupCheck}
+          onAction={(title, stage) => sendTopic(title, stage, topicBodyOf(title))}
         />
       )}
 

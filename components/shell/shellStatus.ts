@@ -26,12 +26,19 @@ export interface ActiveTask {
 
 export interface Tightest { featureName: string; used: number; total: number; remaining: number; percentage: number }
 
+export interface QuotaFeature { feature: string; featureName: string; used: number; total: number; remaining: number }
+
 export interface ShellStatus {
   loaded: boolean;
   quota: {
     planName: string;
     monthUsed: number;
     tightest: Tightest | null;
+    /** 分功能制下每个功能的剩余（总量制、不限量时为 null）；页头横幅的「本期还剩 n 次」用 */
+    features: QuotaFeature[] | null;
+    /** 总量制的上限（0 = 不限量或分功能制）和已用 */
+    totalLimit: number;
+    totalUsed: number;
   } | null;
   account: { planName: string; daysLeft: number | null; permanent: boolean } | null;
   /** 还没做完的作品，最近的在前 */
@@ -71,12 +78,26 @@ async function safe<T>(p: Promise<T>): Promise<T | null> {
 }
 
 /** 重新取一遍。同时多次调用只发一轮 */
+/**
+ * 某个功能本期还剩几次（页头横幅用）。
+ * 分功能制按该功能算；总量制是一个池子，按总数算；不限量或这个功能不计次返回 null（不显示）。
+ */
+export function remainingFor(quota: ShellStatus["quota"], feature: string | null): number | null {
+  if (!quota || !feature) return null;
+  if (quota.features) {
+    const row = quota.features.find((f) => f.feature === feature);
+    return row ? row.remaining : null;
+  }
+  if (quota.totalLimit > 0) return Math.max(0, quota.totalLimit - quota.totalUsed);
+  return null;
+}
+
 export function refreshShellStatus(): Promise<void> {
   if (inflight) return inflight;
   inflight = (async () => {
     const pid = getActiveProfileId() || DEFAULT_PROFILE_SCOPE;
     const [quota, account, works, counts, published, library, tasks] = await Promise.all([
-      json<{ planName?: string; monthUsed?: number; totalUsed?: number; tightest?: Tightest | null }>("/api/quota/check"),
+      json<{ planName?: string; monthUsed?: number; totalUsed?: number; totalLimit?: number; tightest?: Tightest | null; features?: QuotaFeature[] }>("/api/quota/check"),
       json<{ planName?: string; daysLeft?: number | null; permanent?: boolean }>("/api/account"),
       safe(listWorks(10)),
       safe(workGroupCounts()),
@@ -86,7 +107,16 @@ export function refreshShellStatus(): Promise<void> {
     ]);
     emit({
       loaded: true,
-      quota: quota ? { planName: quota.planName || "免费版", monthUsed: quota.monthUsed ?? quota.totalUsed ?? 0, tightest: quota.tightest ?? null } : null,
+      quota: quota
+        ? {
+            planName: quota.planName || "免费版",
+            monthUsed: quota.monthUsed ?? quota.totalUsed ?? 0,
+            tightest: quota.tightest ?? null,
+            features: Array.isArray(quota.features) ? quota.features : null,
+            totalLimit: quota.totalLimit ?? 0,
+            totalUsed: quota.totalUsed ?? 0,
+          }
+        : null,
       account: account ? { planName: account.planName || "免费版", daysLeft: account.daysLeft ?? null, permanent: !!account.permanent } : null,
       works: works ? works.filter((w) => !w.is_done) : null,
       counts: counts ? { active: counts.active ?? 0, toShoot: counts.toShoot ?? 0, published: counts.published ?? 0 } : null,

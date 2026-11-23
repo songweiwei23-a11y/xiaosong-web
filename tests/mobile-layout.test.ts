@@ -20,8 +20,9 @@ const listFiles = (dir: string): string[] =>
 describe('工作区：手机上下排，电脑左右排', () => {
   it('共用骨架：手机上不设里外两层滚动，只有 lg 以上才各自滚动', () => {
     const src = readCode('components/workspace/WorkspaceLayout.tsx');
-    expect(src).toMatch(/flex flex-col lg:h-full lg:flex-row/);
-    expect(src).toMatch(/lg:w-\[470px\]/);
+    // 2026-11-23 界面还原阶段 4：上面通栏横幅，下面 430px 表单卡 + 结果栏（设计稿 T2）；手机上下排
+    expect(src).toMatch(/flex flex-col [^"]*lg:h-full/);
+    expect(src).toMatch(/flex flex-col gap-4 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-\[430px_minmax\(0,1fr\)\]/);
     // 所有 overflow-y-auto 都得带 lg: 前缀
     expect(src.match(/(?<!lg:)overflow-y-auto/g) ?? []).toEqual([]);
     expect(src).toContain('id="workspace-result"');
@@ -55,9 +56,12 @@ describe('工作区：手机上下排，电脑左右排', () => {
   it('各板块的生成按钮在手机上贴底（电脑上照旧）', () => {
     const controls = readCode('components/form/controls.ts');
     expect(controls).toMatch(/GENERATE_BTN = `\$\{PRIMARY_BTN\} sticky bottom-3[^`]*lg:static/);
-    for (const p of ['topic', 'knowledge', 'positioning', 'title', 'deal-reason', 'review', 'storyboard']) {
+    for (const p of ['knowledge', 'positioning', 'title', 'deal-reason', 'review', 'storyboard']) {
       expect(readCode(`app/dashboard/${p}/page.tsx`), p).toMatch(/className=\{GENERATE_BTN\}/);
     }
+    // 选题页（阶段 4 样板）挪进表单卡吸底区：GenerateFooter 是 sticky bottom-0，手机上一样贴底
+    expect(readCode('app/dashboard/topic/page.tsx')).toMatch(/footer=\{\s*<GenerateFooter/);
+    expect(readCode('components/kit/form.tsx')).toMatch(/className="sticky bottom-0 /);
   });
 });
 

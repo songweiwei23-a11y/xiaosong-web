@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from 'next/navigation';
 import { Markdown } from "@/components/markdown";
-import { Copy, Download, Loader2, MessageCircle, Clock, Type, ArrowRight, ArrowDown, FileText, PenLine, type LucideIcon } from "lucide-react";
+import { Copy, Download, Loader2, MessageCircle, Clock, Type, ArrowRight, ArrowDown, FileText, LayoutList, MoreHorizontal, PenLine, type LucideIcon } from "lucide-react";
+import { ResultToolbarSlotContext } from "./resultSlots";
 import { ResultCanvas } from '@/components/chat/ResultCanvas';
 import ContinuousDialog from '@/components/ContinuousDialog';
 import { addVersion, type CanvasVersion } from '@/lib/canvas';
@@ -97,7 +98,13 @@ export function ResultPanel({
   generationTaskId,
   resultVersion,
   finishing,
+  renderBody,
 }: {
+  /**
+   * 把正文排成卡片（2026-11-23 界面还原阶段 4：选题页传选题卡）。返回 null 表示这份拆不出来，照旧显示 Markdown；
+   * 生成中一律显示 Markdown（边写边看），写完才换成卡片。标题行有「看原文」可切回 Markdown。
+   */
+  renderBody?: (view: string) => React.ReactNode | null;
   result: string;
   isGenerating: boolean;
   /**
@@ -180,6 +187,11 @@ export function ResultPanel({
    * 显示和复制的是修正后的；历史里存的还是模型原稿，打开时再修正一次，结果一样。质检上报仍用原稿，模型指标要看模型本身。
    */
   const [showOriginal, setShowOriginal] = useState(false);
+  /** 有结果卡（如选题卡）时，用户点了「看原文」就退回 Markdown */
+  const [rawView, setRawView] = useState(false);
+  /** 标题行里给结果卡挂工具按钮的位置（resultSlots） */
+  const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
+  const [metaSlot, setMetaSlot] = useState<HTMLDivElement | null>(null);
   const correction = useMemo(() => autoCorrectTaboos(body, qualityCtx.profile), [body, qualityCtx.profile]);
   const shown = showOriginal || !correction.changes.length ? body : correction.text;
   const view = adopted ?? shown;
@@ -279,11 +291,18 @@ export function ResultPanel({
     );
   }
 
+  // 结果卡（选题卡等）：写完了、拆得出来才用；用户点了「看原文」就退回 Markdown
+  const cardsNode = renderBody && !pending && body ? renderBody(view) : null;
+  const showCards = !!cardsNode && !rawView;
+
   return (
+    <ResultToolbarSlotContext.Provider value={{ meta: metaSlot, actions: toolbarSlot }}>
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h2 className="text-lg font-semibold tracking-tight text-foreground">{title}</h2>
+      {/* 结果工具条（设计稿 T2）：一张卡里放标题、条数、操作；结果卡把自己的按钮挂到 meta / actions 两格 */}
+      <div className="glass-panel relative z-10 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-[20px] px-[18px] py-3.5">
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-[16px] font-semibold text-foreground">{title}</h2>
+          <div ref={setMetaSlot} className="contents" />
 
           {isGenerating ? (
             <span className="flex items-center gap-1.5 rounded-full bg-primary/12 px-2.5 py-1 text-[11px] text-primary">
@@ -302,8 +321,10 @@ export function ResultPanel({
           )}
         </div>
 
-        {body && !isGenerating && (
-          <div className="flex gap-2">
+        {body && !isGenerating && (() => {
+          const actions = (
+            <>
+            {cardsNode && <ActionButton icon={showCards ? FileText : LayoutList} label={showCards ? "看原文" : "看卡片"} onClick={() => setRawView((v) => !v)} />}
             {supportsCreationLinks && <ActionButton icon={ArrowDown} label="继续创作" onClick={() => document.getElementById(individualPlans ? "remix-continuation" : "creation-links")?.scrollIntoView({ behavior: "smooth", block: "start" })} />}
             {canvasTask && supportsCreationLinks && <ActionButton icon={PenLine} label={adopted ? `画布第 ${canvas!.versions.length} 版` : "在画布里改"} onClick={openCanvas} />}
             {continueResult && <ActionButton icon={MessageCircle} label="继续对话" onClick={continueResult} />}
@@ -316,14 +337,30 @@ export function ResultPanel({
               title={segment === 'script' || /^\s*#{1,2}\s+\S/m.test(view) ? undefined : boardLabel}
               board={boardLabel}
               plainScript={segment === 'script'}
-              className="glass-panel glass-interactive flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium disabled:opacity-60"
+              className="flex h-[34px] items-center justify-center gap-1.5 rounded-[10px] border border-border bg-card/80 px-3 text-[12.5px] text-foreground transition-colors hover:border-primary/40 hover:text-primary disabled:opacity-60"
             />
             {onDownload && <ActionButton icon={Download} label="下载 TXT" onClick={() => onDownload(view)} />}
-          </div>
-        )}
+            </>
+          );
+          // 有结果卡时工具条要放「全选 / 收藏 / 带去写脚本」，自己这几个按钮收进「更多」（设计稿 T2 的工具条只有那三个）
+          return showCards
+            ? <MoreActions>{actions}</MoreActions>
+            : <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>;
+        })()}
+        <div ref={setToolbarSlot} className="contents" />
       </div>
 
-      {planParts && !isGenerating && planParts.plans.length > 0 ? (
+      {showCards ? (
+        <>
+          {adopted && (
+            <p className="flex flex-wrap items-center gap-2 text-[12px] text-primary">
+              <PenLine className="h-3.5 w-3.5" />这是在画布里改过的第 {canvas!.versions.length} 版（已保存），复制、继续创作都用这一版
+              <button type="button" onClick={openCanvas} className="underline">打开画布</button>
+            </p>
+          )}
+          {cardsNode}
+        </>
+      ) : planParts && !isGenerating && planParts.plans.length > 0 ? (
         <>
           <div className="flex flex-wrap gap-2" aria-label="二创方案目录">
             {planParts.plans.map((plan, i) => <button key={plan.id} type="button" className="glass-panel glass-interactive rounded-lg px-3 py-1.5 text-[12px] text-primary" onClick={() => document.getElementById(`remix-${plan.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>查看方案 {i + 1}</button>)}
@@ -473,6 +510,7 @@ export function ResultPanel({
         </div>
       )}
     </div>
+    </ResultToolbarSlotContext.Provider>
   );
 }
 
@@ -485,6 +523,7 @@ function Stat({ icon: Icon, text }: { icon: LucideIcon; text: string }) {
   );
 }
 
+/** 工具条上的次按钮（设计稿 T2：高 34、圆角 10、细边白底） */
 function ActionButton({
   icon: Icon,
   label,
@@ -498,11 +537,50 @@ function ActionButton({
     <button
       type="button"
       onClick={onClick}
-      className="glass-panel glass-interactive flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-medium"
+      className="flex h-[34px] items-center justify-center gap-1.5 rounded-[10px] border border-border bg-card/80 px-3 text-[12.5px] text-foreground transition-colors hover:border-primary/40 hover:text-primary"
     >
       <Icon className="h-3.5 w-3.5" />
       {label}
     </button>
+  );
+}
+
+/**
+ * 「更多」：结果卡占了工具条时，复制、下载、继续对话、看原文这些收进一个下拉。
+ * 点外面或按 Esc 收起；点了里面任何一个也收起。
+ */
+function MoreActions({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return (
+    <div ref={box} className="relative ml-auto">
+      <button
+        type="button"
+        aria-label="更多操作：复制、下载、看原文…"
+        title="复制、下载、看原文…"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] border border-border bg-card/80 text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+      >
+        <MoreHorizontal className="h-4 w-4" />
+      </button>
+      {open && (
+        <div
+          onClick={() => setOpen(false)}
+          className="absolute right-0 top-full z-30 mt-2 flex w-44 flex-col gap-1.5 rounded-[14px] border border-border bg-popover p-2 shadow-xl [&>*]:w-full [&>*]:justify-start"
+        >
+          {children}
+        </div>
+      )}
+    </div>
   );
 }
 

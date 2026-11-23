@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { HISTORY_ANCHOR, OPEN_HISTORY_EVENT, useRegisterHistory } from "./workspaceContext";
 import { History, MessageCircle, Trash2, ChevronDown, Type, Clock } from "lucide-react";
 import {
   extractTitle,
@@ -55,6 +56,14 @@ export function HistoryPanel({
 }) {
   const [expanded, setExpanded] = useState(false);
 
+  // 页头横幅上的「历史 · n」按钮（2026-11-23 阶段 4）：登记标题和条数；按钮点了就展开全部
+  useRegisterHistory(items.length ? { title, count: items.length } : null);
+  useEffect(() => {
+    const open = () => setExpanded(true);
+    window.addEventListener(OPEN_HISTORY_EVENT, open);
+    return () => window.removeEventListener(OPEN_HISTORY_EVENT, open);
+  }, []);
+
   if (items.length === 0) return null;
 
   // 默认只露 4 条：历史动辄几十条，全铺出来会把结果区挤到屏幕外
@@ -62,7 +71,7 @@ export function HistoryPanel({
   const rest = items.length - shown.length;
 
   return (
-    <section className="glass-panel rounded-2xl p-4 sm:p-5">
+    <section id={HISTORY_ANCHOR} className="glass-panel scroll-mt-4 rounded-[20px] p-4 sm:p-5">
       <div className="mb-3 flex items-center gap-2">
         <History className="h-4 w-4 text-muted-foreground" />
         <h3 className="text-[13px] font-medium text-foreground">{title}</h3>

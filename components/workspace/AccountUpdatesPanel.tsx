@@ -78,7 +78,7 @@ export function AccountUpdatesPanel({ profileId, defaultOpen = false }: { profil
   };
 
   return (
-    <CollapsibleSection title={`账号近况（${items.length}）· 这段时间的情况，生成时自动带上`} defaultOpen={defaultOpen}>
+    <CollapsibleSection numbered={false} title={`账号近况（${items.length}）· 这段时间的情况，生成时自动带上`} defaultOpen={defaultOpen}>
       <p className="mb-2 text-[11.5px] leading-snug text-muted-foreground">
         上了新品、在做活动、客人最近常问什么、谁有空出镜……随手记一句，方向、规划、选题会优先用上。到期自动不再带。
       </p>

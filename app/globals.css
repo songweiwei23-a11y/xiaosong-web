@@ -416,6 +416,61 @@
   }
 
   /*
+   * 创作工作区左栏的「填写条件」白卡（components/workspace/WorkspaceLayout，2026-11-23 阶段 4）。
+   *
+   * 分段编号：CollapsibleSection 在卡里时带一个 .kw-sec-num 空格子，这里按出现顺序填号，
+   * 各页面不用自己数；某段按条件不显示，后面的号自动补上。
+   *
+   * 卡里的其他小面板（档案更新提醒、素材库、模式切换……）原来各自是一张玻璃卡，
+   * 放进白卡里就成了卡套卡。统一压成淡底细边的平块（设计稿里卡内小块都是这个样子），
+   * 选中态压成淡紫底紫描边，不再发光。
+   */
+  .kw-form-body {
+    counter-reset: kwform;
+  }
+  .kw-sec-num {
+    counter-increment: kwform;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 7px;
+    background-color: hsl(var(--primary) / 0.12);
+    color: hsl(var(--primary));
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .kw-sec-num::before {
+    content: counter(kwform);
+  }
+  .kw-form .glass-panel {
+    background-color: hsl(var(--foreground) / 0.03);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: hsl(var(--border));
+    box-shadow: none;
+  }
+  .kw-form .glass-interactive:hover {
+    background-color: hsl(var(--foreground) / 0.05);
+    border-color: hsl(var(--primary) / 0.4);
+    box-shadow: none;
+    transform: none;
+  }
+  .kw-form .glass-selected,
+  .kw-form .glass-selected:hover {
+    background-color: hsl(var(--primary) / 0.12);
+    border-color: hsl(var(--primary));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+    color: hsl(var(--primary));
+  }
+
+  /*
    * 文档卡（components/kit 的 DocCard，2026-11-23 阶段 1）：给模型写的 Markdown 结果统一样子。
    * 小节标题前自动加紫色编号方块（CSS 计数器，不改原文）：有二级标题就给二级标题编号，
    * 只有三级标题时给三级标题编号——模型两种写法都有，嵌套时不会出现 1.1 这种乱号。

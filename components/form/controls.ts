@@ -6,19 +6,25 @@
  * 有的聚焦时用 focus:border-transparent（边框直接消失，反而看不出焦点在哪）。
  */
 
+/*
+ * 2026-11-23 界面还原阶段 4（设计稿 T2）：输入框统一成高 38、圆角 11、淡底（比卡片深一档），
+ * 选项胶囊统一成高 32、圆角 10、选中淡紫底紫描边紫字（和 components/kit 的 Chip 同一个样子）。
+ */
 const BASE =
-  "w-full rounded-xl border border-border bg-background/50 text-[13px] text-foreground " +
+  "w-full rounded-[11px] border border-border bg-foreground/[0.03] text-[13px] text-foreground " +
   "placeholder:text-muted-foreground/70 transition-colors " +
   "focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
 
-export const INPUT_CLS = `${BASE} px-3 py-2.5`;
-export const SELECT_CLS = `${BASE} px-3 py-2.5`;
+export const INPUT_CLS = `${BASE} px-3 py-2`;
+export const SELECT_CLS = `${BASE} px-3 py-2`;
 export const TEXTAREA_CLS = `${BASE} resize-none px-3.5 py-3 leading-relaxed`;
 
 /** 可点选的小标签：平台、时长、元素等多处共用 */
 export function chipCls(selected: boolean) {
-  return `glass-interactive rounded-lg border px-2.5 py-1.5 text-[12px] ${
-    selected ? "glass-selected text-foreground" : "glass-panel text-muted-foreground"
+  return `inline-flex min-h-8 items-center justify-center gap-1.5 rounded-[10px] border px-3 py-1 text-[12.5px] transition-colors ${
+    selected
+      ? "border-primary bg-primary/12 font-semibold text-primary"
+      : "border-border bg-card/80 text-muted-foreground hover:border-primary/40 hover:text-foreground"
   }`;
 }
 

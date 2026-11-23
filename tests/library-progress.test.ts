@@ -54,7 +54,8 @@ describe('收藏入口', () => {
   const links = readCode('components/workspace/CreationLinks.tsx');
   it('所有板块结果下面的「继续创作」都带收藏按钮；勾选列表展开时一条一条存，否则整份存', () => {
     expect(links).toMatch(/收藏到素材库/);
-    expect(links).toMatch(/const pickMode = selectable && pickOpen/);
+    // 2026-11-23 阶段 4：上面有选题卡管勾选时（sharedPicks）也按勾中的一条一条存
+    expect(links).toContain('const pickMode = selectable && (pickOpen || !!sharedPicks);');
     expect(links).toMatch(/pickMode\s*\? parts\.items\.filter\(\(it\) => picked\.has\(it\.id\)\)\.map\(\(it\) => draftFromItem\(it, board, label\)\)/);
     expect(links).toMatch(/: \[draftFromBody\(withStructure\(body\), board, label, context\?\.title\)\]/);
     // 素材库「全部产出」里收藏：按内容原本的板块归类（脚本库里收藏的进「脚本」）

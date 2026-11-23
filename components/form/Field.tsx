@@ -1,6 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
+import { useInFormCard } from "@/components/workspace/workspaceContext";
 
 /**
  * 表单字段：标签左置、内容右置。
@@ -14,6 +15,10 @@ import { Check } from "lucide-react";
  *   有没有这条线，观感差别很大。
  *
  * 窄屏（<640px）退回上下堆叠：手机上标签列会把内容挤到没法用。
+ *
+ * 2026-11-23 界面还原阶段 4：在创作工作区左栏的「填写条件」白卡里一律标签在上
+ * （设计稿 T2：12px 灰字标签、控件占满整行，两列下拉并排），也不再挂「可选」小徽章——
+ * 设计稿用段名右侧的小字说明「不选就由 AI 推荐」，每个字段都挂徽章太碎。「必填」照挂。
  */
 
 export function Field({
@@ -41,6 +46,20 @@ export function Field({
   stacked?: boolean;
   children: React.ReactNode;
 }) {
+  const inForm = useInFormCard();
+  if (inForm) {
+    return (
+      <div>
+        <div className="mb-[5px] flex items-center gap-1.5">
+          <span className="text-[12px] leading-5 text-muted-foreground">{label}</span>
+          {required && <Badge kind="required" />}
+        </div>
+        {children}
+        {hint && <div className="mt-1.5 text-[11.5px] leading-snug text-muted-foreground">{hint}</div>}
+      </div>
+    );
+  }
+
   const labelNode = (
     <>
       <span className="text-[13px] leading-5 text-muted-foreground">{label}</span>

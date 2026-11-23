@@ -46,6 +46,21 @@ export function TopicList({
   dupCheck?: string | null;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const dups = useTopicDups(topics, dupCheck);
+
+  if (topics.length === 0) return null;
+  const dupOf = new Map(dups.map((d) => [d.title, d]));
+
+  // 按指纹对：这次撞车的就是标点半角全角不同，按原文对会漏
+  const byTitle = new Map(works.filter((w) => !w.is_done).map((w) => [topicKey(w.title), w]));
+
+  return (
+    <TopicListBody topics={topics} byTitle={byTitle} dupOf={dupOf} busy={busy} setBusy={setBusy} onAction={onAction} />
+  );
+}
+
+/** 查重（lib/topic-dup）：和这个号已拍、已发的比，像的标出来。选题清单和选题卡共用 */
+export function useTopicDups(topics: string[], dupCheck: string | null): DupHit[] {
   const [dups, setDups] = useState<DupHit[]>([]);
   const dupKey = dupCheck && topics.length ? `${dupCheck}|${topics.join('\n')}` : "";
 
@@ -66,12 +81,17 @@ export function TopicList({
     return () => { off = true; };
   }, [dupKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (topics.length === 0) return null;
-  const dupOf = new Map(dups.map((d) => [d.title, d]));
+  return dups;
+}
 
-  // 按指纹对：这次撞车的就是标点半角全角不同，按原文对会漏
-  const byTitle = new Map(works.filter((w) => !w.is_done).map((w) => [topicKey(w.title), w]));
-
+function TopicListBody({ topics, byTitle, dupOf, busy, setBusy, onAction }: {
+  topics: string[];
+  byTitle: Map<string, Work>;
+  dupOf: Map<string, DupHit>;
+  busy: string | null;
+  setBusy: (v: string | null) => void;
+  onAction: (topic: string, stage: TopicStage) => Promise<void>;
+}) {
   return (
     <section className="glass-panel mt-4 rounded-2xl border border-border p-4">
       <div className="mb-3 flex items-baseline justify-between">
