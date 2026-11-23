@@ -20,10 +20,11 @@ import { useGenerationTask } from '@/hooks/useGenerationTask';
 import { GenerationTaskNotice } from '@/components/workspace/GenerationTaskNotice';
 import { buildContextBlock } from '@/lib/creator-context';
 import {
-  Sparkles, Send, Loader2, Plus, Trash2, MessageSquare,
-  PanelLeft, X, Copy, Check, Bot, Globe, User as UserIcon,
-  PanelRight, RotateCcw, Quote, PencilLine, Square, Download, Paperclip, ClipboardList, FileDown, Printer, Telescope,
+  Sparkles, Send, Loader2, Plus, Trash2,
+  PanelLeft, X, Copy, Check, Globe,
+  PanelRight, RotateCcw, Quote, PencilLine, Square, Download, Paperclip, ClipboardList, FileDown, Printer, Telescope, Search,
 } from "lucide-react";
+import { formatRelativeTime } from "@/lib/script-result-utils";
 import { ResultCanvas } from '@/components/chat/ResultCanvas';
 import { TopBarPortal } from '@/components/dashboard/TopBarSlot';
 import { PlanStarter } from '@/components/chat/PlanStarter';
@@ -104,6 +105,18 @@ const STORAGE_KEY = "xiaosong_free_chat_v1";
 // 尚未落库的新会话用此前缀标记：点「新建对话」只在本地开一个空壳，
 // 等用户真正发出第一条消息时才写数据库，否则反复点击会攒下一堆空记录。
 const PENDING_PREFIX = "pending-";
+
+/** 会话列表的分组：今天 / 昨天 / 更早（按最后一次说话的时间，本机时区） */
+function dayGroup(at: number): string {
+  const d = new Date(at);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = (today.getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86_400_000;
+  return diff <= 0 ? "今天" : diff === 1 ? "昨天" : "更早";
+}
+
+/** 回答写完后输入框上方的「接着问」（只填进输入框，不直接发） */
+const FOLLOW_UPS = ["改得更口语一点", "拆成分镜", "出 3 个标题", "再查查同类账号怎么说"];
 
 const QUICK_PROMPTS = [
 "帮我头脑风暴3个适合我账号的爆款选题方向",
@@ -205,6 +218,8 @@ export default function FreeChatPage() {
   useEffect(() => { setAttachments([]); }, [activeId, profile?.id, showLegacy]);
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  /** 会话列表上方的「搜对话」（2026-11-23 阶段 6，设计稿 PageChat）：只按标题在已读出的列表里筛 */
+  const [convQuery, setConvQuery] = useState("");
   // 手机上会话列表默认收起：它浮在对话上面，一进来就挡住对话不合适
   // 电脑上记住上次收没收（2026-10-04）：想要大屏收起一次就行，下次进来保持
   useEffect(() => {
@@ -876,16 +891,20 @@ export default function FreeChatPage() {
       )}
       {/* 左侧：会话列表 */}
       {sidebarOpen && (
-        <div className="absolute inset-y-0 left-0 z-30 flex w-64 max-w-[80%] flex-col border-r bg-card shadow-xl md:static md:z-auto md:max-w-none md:shadow-none">
+        <div className="absolute inset-y-0 left-0 z-30 flex w-64 max-w-[80%] flex-col border-r bg-card shadow-xl md:static md:z-auto md:my-4 md:ml-4 md:w-[264px] md:max-w-none md:rounded-[20px] md:border md:shadow-none md:glass-panel">
           <div className="p-3">
             <button
               onClick={() => createConversation(true)}
               disabled={showLegacy || contextLoading || !loaded}
-              className="btn-brand flex w-full items-center justify-center gap-2 rounded-xl py-3 font-semibold disabled:opacity-50"
+              className="btn-brand flex h-11 w-full items-center justify-center gap-2 rounded-[14px] font-semibold disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               新建对话
             </button>
+            <label className="mt-2.5 flex h-9 items-center gap-2 rounded-[11px] border border-border bg-foreground/[0.03] px-3 text-[12.5px] text-muted-foreground focus-within:border-primary">
+              <Search className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <input value={convQuery} onChange={(e) => setConvQuery(e.target.value)} placeholder="搜对话" aria-label="搜对话" className="min-w-0 flex-1 bg-transparent text-foreground placeholder:text-muted-foreground focus:outline-none" />
+            </label>
           </div>
           {/* 看旧对话时，返回按钮放在顶上显眼处；平时入口是列表底部一行小字 */}
           {creatorContext.profile && showLegacy && (
@@ -897,21 +916,34 @@ export default function FreeChatPage() {
             {conversations.length === 0 && (
               <p className="px-3 py-4 text-center text-xs text-muted-foreground">还没有对话，点上方新建开始</p>
             )}
-            {conversations.map((c) => (
+            {conversations.length > 0 && convQuery.trim() && !conversations.some((c) => (c.title || "新对话").includes(convQuery.trim())) && (
+              <p className="px-3 py-4 text-center text-xs text-muted-foreground">没有标题里带「{convQuery.trim()}」的对话</p>
+            )}
+            {conversations.filter((c) => !convQuery.trim() || (c.title || "新对话").includes(convQuery.trim())).map((c, i, list) => {
+              const group = dayGroup(c.updatedAt);
+              const rounds = c.messages.filter((m) => m.role === "user").length;
+              return (
+              <div key={c.id}>
+              {(i === 0 || dayGroup(list[i - 1].updatedAt) !== group) && (
+                <p className="px-3 pb-1.5 pt-3 text-[11.5px] tracking-wide text-muted-foreground">{group}</p>
+              )}
               <div
-                key={c.id}
                 onClick={() => {
                   if (c.id !== activeId && canvasDirty.current && !confirm('画布修改尚未同步。建议先保存或复制，仍要切换对话吗？')) return;
                   setActiveId(c.id);
                   // 手机上选完就收起，直接看对话
                   if (window.innerWidth < 768) setSidebarOpen(false);
                 }}
-                className={`group mb-1 flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm transition-colors ${
-                  c.id === activeId ? "bg-accent/10 text-accent" : "text-foreground hover:bg-muted"
+                className={`group mb-0.5 flex cursor-pointer items-center gap-2 rounded-[12px] px-3 py-2.5 transition-colors ${
+                  c.id === activeId ? "bg-primary/12 text-primary" : "text-foreground hover:bg-foreground/[0.04]"
                 }`}
               >
-                <MessageSquare className="h-4 w-4 shrink-0" />
-                <span className="flex-1 truncate">{c.title || "新对话"}</span>
+                <span className="min-w-0 flex-1">
+                  <span className={`block truncate text-[13px] ${c.id === activeId ? "font-semibold" : ""}`}>{c.title || "新对话"}</span>
+                  <span className="block truncate text-[11px] text-muted-foreground" suppressHydrationWarning>
+                    {rounds > 0 ? `${rounds} 轮 · ` : ""}{formatRelativeTime(new Date(c.updatedAt).toISOString())}
+                  </span>
+                </span>
                 <button
                   onClick={(e) => { e.stopPropagation(); deleteConversation(c.id); }}
                   // 有鼠标的悬停才出现；手机没有悬停，一直显示
@@ -921,7 +953,9 @@ export default function FreeChatPage() {
                   <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
                 </button>
               </div>
-            ))}
+              </div>
+              );
+            })}
             {hasMore && <button type="button" disabled={loadingMore} onClick={() => void loadMoreConversations()} className="mt-2 w-full rounded-lg border py-2 text-xs text-muted-foreground disabled:opacity-50">{loadingMore ? '正在读取…' : '加载更早的对话'}</button>}
             {creatorContext.profile && !showLegacy && (
               <button type="button" onClick={() => setShowLegacy(true)} className="mt-3 w-full px-3 text-left text-[11.5px] text-muted-foreground hover:text-foreground hover:underline">
@@ -930,6 +964,13 @@ export default function FreeChatPage() {
             )}
           </div>
           {/* 「当前账号背景」去掉了（2026-10-04）：左下角档案卡已经显示同一个档案，这里重复占地方 */}
+          {/* 底部「高阶自由模式」小卡（设计稿 PageChat）：说清这里能聊什么、带不带档案 */}
+          <div className="hero-surface m-3 mt-0 rounded-[16px] px-3.5 py-3">
+            <div className="flex items-center gap-1.5 text-[12.5px] font-semibold"><Sparkles className="h-3.5 w-3.5" aria-hidden />高阶自由模式</div>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-white/85">
+              选题、脚本、打磨都能聊{creatorContext.profile ? "，自动带上你的账号档案" : "；建了账号档案会自动带上"}
+            </p>
+          </div>
         </div>
       )}
 
@@ -1033,17 +1074,10 @@ export default function FreeChatPage() {
                 key={idx}
                 className={`mb-5 flex gap-3 ${msg.role === "user" ? "flex-row-reverse" : ""}`}
               >
-                <div
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
-                    msg.role === "user" ? "bg-primary" : "brand-gradient"
-                  }`}
-                >
-                  {msg.role === "user" ? (
-                    <UserIcon className="h-4 w-4 text-white" />
-                  ) : (
-                    <Bot className="h-4 w-4 text-white" />
-                  )}
-                </div>
+                {/* 设计稿：开物的回答前面是「开」字印章头像；你发的只有渐变气泡，不放头像 */}
+                {msg.role === "assistant" && (
+                  <div aria-hidden className="brand-seal flex h-9 w-9 shrink-0 items-center justify-center rounded-[11px] font-brand text-[15px] text-white">开</div>
+                )}
                 <div className={`group min-w-0 max-w-[88%] sm:max-w-[80%] ${msg.role === "user" ? "text-right" : ""}`}>
                   <div
                     id={`chat-msg-${idx}`}
@@ -1051,7 +1085,7 @@ export default function FreeChatPage() {
                       msg.role === "user"
                         // 2026-11-22 方案一：你发的消息用品牌渐变气泡，和主按钮一套
                         ? "brand-gradient rounded-br-md text-[hsl(var(--brand-foreground))] shadow-[0_10px_22px_-14px_hsl(var(--brand-to)/0.8)]"
-                        : "border border-border bg-card text-foreground"
+                        : "glass-panel rounded-[20px] rounded-tl-md px-4 py-3.5 text-foreground sm:px-5 sm:py-4"
                     }`}
                   >
                     {msg.attachments && <AttachmentList files={msg.attachments} />}
@@ -1065,7 +1099,7 @@ export default function FreeChatPage() {
                     */}
                     {msg.role === "assistant" ? (
                       msg.content ? (
-                        <div className="prose prose-sm dark:prose-invert max-w-none
+                        <div className="kw-doc prose prose-sm dark:prose-invert max-w-none
                           prose-p:text-[14px] prose-p:leading-[1.8]
                           prose-li:text-[14px] prose-strong:text-foreground
                           prose-headings:text-foreground prose-headings:font-semibold
@@ -1083,38 +1117,38 @@ export default function FreeChatPage() {
                       <ResearchCard key={msg.research.jobId} meta={msg.research} profileId={profile?.id || null} hasReport={!!msg.content} onUpdate={(p) => updateResearch(idx, p)} />
                     )}
                   </div>
-                  {msg.webSearch && <div className="mt-2 space-y-1 text-xs text-muted-foreground">
-                    <p className="flex items-center gap-1"><Globe className="h-3 w-3" />{msg.webSearch.status === 'searching' ? '正在联网查资料…' : msg.webSearch.status === 'done' ? '已执行联网搜索' : msg.webSearch.status === 'quota_exhausted' ? '联网额度已用完，本轮基于已有资料回答' : '本次联网搜索未成功，实时信息请稍后核实'}</p>
-                    {msg.webSearch.sources.map(source => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className="block max-w-full truncate text-primary underline" title={source.url}>{source.title}</a>)}
+                  {msg.webSearch && <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <p className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-2.5 py-1 text-primary"><Globe className="h-3 w-3" />{msg.webSearch.status === 'searching' ? '正在联网查资料…' : msg.webSearch.status === 'done' ? '已执行联网搜索' : msg.webSearch.status === 'quota_exhausted' ? '联网额度已用完，本轮基于已有资料回答' : '本次联网搜索未成功，实时信息请稍后核实'}</p>
+                    {msg.webSearch.sources.map(source => <a key={source.url} href={source.url} target="_blank" rel="noopener noreferrer" className="inline-block max-w-[220px] truncate rounded-[8px] border border-border bg-card/80 px-2 py-0.5 text-foreground hover:border-primary/40 hover:text-primary" title={source.url}>{source.title}</a>)}
                   </div>}
                   {/* 回答下面的操作：复制、画布、重新生成（最后一条）、引用追问 */}
                   {msg.role === "assistant" && msg.content && !(isStreaming && idx === activeConv.messages.length - 1) && (
-                    <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                      <button onClick={() => copyMessage(msg.canvas?.at(-1)?.content ?? msg.content, idx)} className="flex items-center gap-1 hover:text-foreground">
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                      <button onClick={() => copyMessage(msg.canvas?.at(-1)?.content ?? msg.content, idx)} className="inline-flex h-7 items-center gap-1 rounded-[9px] border border-border bg-card/80 px-2.5 hover:border-primary/40 hover:text-primary">
                         {copiedIdx === idx ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                         {copiedIdx === idx ? "已复制" : "复制"}
                       </button>
                       {(msg.content.length >= CANVAS_MIN_CHARS || msg.canvas) && (
-                        <button onClick={() => { if (canvasIdx !== idx && canvasDirty.current && !confirm('当前画布修改尚未同步。建议先保存或复制，仍要打开另一条回答吗？')) return; setCanvasIdx(idx); }} className="flex items-center gap-1 text-primary hover:underline">
+                        <button onClick={() => { if (canvasIdx !== idx && canvasDirty.current && !confirm('当前画布修改尚未同步。建议先保存或复制，仍要打开另一条回答吗？')) return; setCanvasIdx(idx); }} className="inline-flex h-7 items-center gap-1 rounded-[9px] border border-border bg-card/80 px-2.5 hover:border-primary/40 hover:text-primary text-primary">
                           <PanelRight className="h-3 w-3" />
                           {msg.canvas && msg.canvas.length > 1 ? `在画布中打开（已改到第 ${msg.canvas.length} 版）` : '在画布中打开'}
                         </button>
                       )}
                       {idx === activeConv.messages.length - 1 && !showLegacy && !msg.research && (
-                        <button onClick={regenerate} disabled={isStreaming} className="flex items-center gap-1 hover:text-foreground disabled:opacity-50">
+                        <button onClick={regenerate} disabled={isStreaming} className="inline-flex h-7 items-center gap-1 rounded-[9px] border border-border bg-card/80 px-2.5 hover:border-primary/40 hover:text-primary disabled:opacity-50">
                           <RotateCcw className="h-3 w-3" />重新生成
                         </button>
                       )}
                       {!showLegacy && (
-                        <button onClick={() => quoteMessage(idx, msg.content)} className="flex items-center gap-1 hover:text-foreground" title="先在回答里选中一段再点，就只引用那段">
+                        <button onClick={() => quoteMessage(idx, msg.content)} className="inline-flex h-7 items-center gap-1 rounded-[9px] border border-border bg-card/80 px-2.5 hover:border-primary/40 hover:text-primary" title="先在回答里选中一段再点，就只引用那段">
                           <Quote className="h-3 w-3" />引用追问
                         </button>
                       )}
                       {/* 下载成文档（lib/doc-export）：画布里改过的取最新一版；浏览器里生成，不上传、不扣次数 */}
-                      <button onClick={() => { downloadDocx(msg.canvas?.at(-1)?.content ?? msg.content).catch(() => notify('Word 没生成出来，请重试', 'error')); }} className="flex items-center gap-1 hover:text-foreground" title="下载成 Word 文档（.docx），打开能接着改">
+                      <button onClick={() => { downloadDocx(msg.canvas?.at(-1)?.content ?? msg.content).catch(() => notify('Word 没生成出来，请重试', 'error')); }} className="inline-flex h-7 items-center gap-1 rounded-[9px] border border-border bg-card/80 px-2.5 hover:border-primary/40 hover:text-primary" title="下载成 Word 文档（.docx），打开能接着改">
                         <FileDown className="h-3 w-3" />Word
                       </button>
-                      <button onClick={() => { try { printPdf(msg.canvas?.at(-1)?.content ?? msg.content); } catch { notify('这个浏览器打印不了，先下载 Word 再转 PDF', 'error'); } }} className="flex items-center gap-1 hover:text-foreground" title="打开打印，选「另存为 PDF」">
+                      <button onClick={() => { try { printPdf(msg.canvas?.at(-1)?.content ?? msg.content); } catch { notify('这个浏览器打印不了，先下载 Word 再转 PDF', 'error'); } }} className="inline-flex h-7 items-center gap-1 rounded-[9px] border border-border bg-card/80 px-2.5 hover:border-primary/40 hover:text-primary" title="打开打印，选「另存为 PDF」">
                         <Printer className="h-3 w-3" />PDF
                       </button>
                     </div>
@@ -1189,6 +1223,24 @@ export default function FreeChatPage() {
             onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); attachRef.current?.upload(Array.from(e.dataTransfer.files)); } }}
           >
             <AttachmentComposer ref={attachRef} compact key={`${profile?.id || 'default'}:${activeId}:${showLegacy}`} files={attachments} onChange={setAttachments} onBusy={setUploadingFiles} disabled={isStreaming || showLegacy || contextLoading || !loaded} />
+            {/*
+              接着问的建议胶囊（2026-11-23 阶段 6，设计稿 PageChat）：上一条回答写完才出现。
+              点了只是把这句填进输入框，不直接发——要不要发、发之前改不改，用户自己定（发了才扣次数）
+            */}
+            {!isStreaming && !editingLast && !input.trim() && !showLegacy && activeConv?.messages.at(-1)?.role === "assistant" && !!activeConv.messages.at(-1)?.content && (
+              <div className="mb-2 flex flex-wrap gap-1.5" aria-label="接着问">
+                {FOLLOW_UPS.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => { setInput(q); setTimeout(() => inputRef.current?.focus(), 30); }}
+                    className="h-7 rounded-full border border-border bg-card/80 px-3 text-[12px] text-muted-foreground hover:border-primary/40 hover:text-primary"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
             {editingLast && (
               <div className="mb-2 flex items-center justify-between rounded-lg bg-primary/10 px-3 py-1.5 text-xs text-primary">
                 <span>正在改上一个提问：发送后会换掉最后这一轮问答</span>
@@ -1208,7 +1260,7 @@ export default function FreeChatPage() {
                 onOpen={(r) => addResearchTurn(r, undefined)}
                 onClose={() => setShowResearch(false)} />
             )}
-            <div className="rounded-xl glass-panel focus-within:border-accent/50 focus-within:ring-2 focus-within:ring-primary">
+            <div className="rounded-[20px] glass-panel focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/30">
               <textarea
                 ref={inputRef}
                 value={input}
@@ -1277,7 +1329,7 @@ export default function FreeChatPage() {
                     <button
                       onClick={submit}
                       disabled={(!input.trim() && !attachments.length) || uploadingFiles || showLegacy || contextLoading || !loaded}
-                      className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg brand-gradient px-4 text-sm font-medium text-white shadow-sm transition-all disabled:cursor-not-allowed disabled:opacity-50"
+                      className="btn-brand flex h-10 shrink-0 items-center gap-1.5 rounded-[12px] px-4 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Send className="h-4 w-4" />
                       {editingLast ? '重新提问' : '发送'}
