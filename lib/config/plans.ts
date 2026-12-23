@@ -35,24 +35,12 @@
 export const SUBSCRIPTION_PLANS = {
   free: {
     id: "free",
-    name: "免费版",
-    price: 0,
-    totalQuota: null as number | null, // 按功能分别限额
-    // 这里原来还有一份手写的 features 文案，和下面的 quotas 是同一件事写两遍。
-    // 已删除——额度文案一律由 quotaSummary() 现算，卖点由 SELLING_POINTS 提供。
+    name: "入门套餐",
+    price: 15,
+    totalQuota: null as number | null,
+    // 【2026-12-23 收费调整】15元入门套餐，取代原来的免费体验
     quotas: {
-      // 和自由对话对齐（同样是 10）。这两个都是"问一句"的动作、成本也一样，
-      // 给两个不同的数字对用户来说是没道理的差别
       knowledge: 10,
-      /*
-       * 2026-09-29 起（产品方定）：自由对话、知识库各 10 次，其余每个板块 5 次。
-       * 分镜、审稿、标题、成交理由都保留额度（不是 0）——让免费用户能把一条内容从选题走到标题。
-       * 这些都是一次性体验额度，不按月重置（见文件头）。
-       *
-       * positioning 这个桶是四个板块共用的：账号定位、商业定位、内容定位、创作简报。
-       *
-       * script 这个桶也是三个板块共用：脚本生成、起号方案、开篇钩子。
-       */
       positioning: 5,
       topic: 5,
       script: 5,
@@ -61,18 +49,13 @@ export const SUBSCRIPTION_PLANS = {
       review: 5,
       title: 5,
       dealReason: 5,
-      // 前采建档（2026-09-29 新增，单独一项额度，不挤占账号定位）。
-      // 一次要读上万字的前采记录，成本比一次创作高；免费给 3 次够建一两个档案试效果
       interview: 3,
-      // 拆解爆款（2026-09-30 新增，单独一项）：一次要看 5～6 张截图拼图 + 整段口播，比一次创作贵；
-      // 免费给 3 次，够拆两三条对标试效果
       breakdown: 3,
-      // 跨行业二创（2026-09-30 新增，产品方定单独一项）：免费 3 次
       remix: 3,
-      // 创作方向（2026-10-02 新增，单独一项）：按「其余每个板块 5 次」
       direction: 5
     }
-  },
+  }
+,
   basic: {
     id: "basic",
     name: "基础会员",
@@ -285,7 +268,7 @@ export function quotaSummary(planId: string): string[] {
 }
 
 /** 免费版额度卡片的第一行 */
-export const FREE_TRIAL_NOTE = '新账号一次性体验，用完不按月重置';
+export const FREE_TRIAL_NOTE = '一次性体验额度，用完不按月重置';
 
 /** 会员额度的规则，价格页、会员页、服务条款共用这一句 */
 export const PAID_PERIOD_NOTE = '会员按月计费，每期一个月；当期没用完的次数到期清零，不累计到下一期';
@@ -323,7 +306,7 @@ function knowledgeLine(planId: string): string {
  * 现在三处都只读这里。tests/honest-claims.test.ts 会扫描撤掉的那些词。
  */
 const SELLING_POINTS: Record<string, string[]> = {
-  free: ['历史记录云端保存'],
+  free: ['15元一次性体验额度', '历史记录云端保存'],
   basic: ['全部创作板块开放', '历史记录云端保存'],
   pro: ['全部创作板块开放', '历史记录云端保存'],
   enterprise: ['全部创作板块开放', '历史记录云端保存'],
@@ -644,7 +627,7 @@ export function judgeQuota(
 
 // 获取所有付费套餐（用于支付页面）
 export function getPaidPlans() {
-  return [SUBSCRIPTION_PLANS.basic, SUBSCRIPTION_PLANS.pro, SUBSCRIPTION_PLANS.enterprise];
+  return [SUBSCRIPTION_PLANS.free, SUBSCRIPTION_PLANS.basic, SUBSCRIPTION_PLANS.pro, SUBSCRIPTION_PLANS.enterprise];
 }
 
 // 检查是否有权限使用某功能
