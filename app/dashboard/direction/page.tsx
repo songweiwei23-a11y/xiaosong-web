@@ -1,17 +1,12 @@
 "use client";
 
-import { DirectionCards } from "@/components/results/ResultCards";
-import { parseDirectionCards } from "@/lib/result-cards";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Compass, Loader2 } from "lucide-react";
+import { Compass, Loader2, Wand2 } from "lucide-react";
 import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
-import { INPUT_CLS, TEXTAREA_CLS, chipCls } from "@/components/form/controls";
+import { INPUT_CLS, TEXTAREA_CLS, GENERATE_BTN, chipCls } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
-import { GenerateFooter } from "@/components/kit";
-import { AccountUpdatesPanel } from "@/components/workspace/AccountUpdatesPanel";
-import { MaterialLibraryPanel } from "@/components/workspace/MaterialLibraryPanel";
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
 import { HistoryPanel, type HistoryItem } from "@/components/workspace/HistoryPanel";
@@ -20,8 +15,6 @@ import { useGenerationPage } from "@/hooks/useGenerationPage";
 import { useRestoreLastResult } from "@/hooks/useRestoreLastResult";
 import { useCreatorContext } from "@/hooks/useCreatorContext";
 import { useCreativeHistory } from "@/hooks/useCreativeHistory";
-import { useGenerationTask } from "@/hooks/useGenerationTask";
-import { GenerationTaskNotice } from "@/components/workspace/GenerationTaskNotice";
 import { useProfileRequestGuard } from "@/hooks/useProfileRequestGuard";
 import { checkQuota } from "@/lib/history";
 import { createHistoryId } from "@/lib/history-id";
@@ -30,17 +23,20 @@ import { isNetworkError, NETWORK_ERROR_HINT, throwApiError, fetchGeneration } fr
 import { readDifyStream, FINISHING_NOTE } from "@/lib/sse-stream";
 import { polishTitlesRemote } from "@/lib/title-polish";
 import { takeHandoff, type HandoffPayload } from "@/lib/handoff";
-import { mergeCreationSettings, settingsFromInput, settingsForResult, creationSettingsBlock, purposeOf, joinUniqueLines, planningFourOnlyPolicy } from '@/lib/creation-settings';
+import { mergeCreationSettings, settingsFromInput, settingsForResult, creationSettingsBlock, purposeOf, joinUniqueLines } from '@/lib/creation-settings';
 import { creationBridgeData, creationBridgePrompt } from '@/lib/creation-bridge';
 import { creationReference, carriedIntent, intentBlock, originForResult } from "@/lib/creation-continuation";
 import { asText, buildProfileSummary, businessLines } from "@/lib/profile-summary";
 import { buildContextBlock } from "@/lib/creator-context";
 import { resolveMix, mixPromptBlock, type MixSetting, type ResolvedMix } from "@/lib/content-mix";
 import { ContentMixBar, MixCheckLine } from "@/components/workspace/ContentMix";
+import { ScriptRouteSection } from "@/components/workspace/ScriptRouteSection";
+import { TacticMixBar } from "@/components/workspace/TacticMix";
 import {
   CAPACITY, DEFAULT_DIRECTION_COUNT, DIRECTION_COUNT_MAX, DIRECTION_COUNT_MIN, DEPTHS, DIRECTION_TASK_TYPE, FORMATS, HORIZON, ON_CAMERA, PURPOSES,
   buildDirectionPrompt, clampDirectionCount, hasGoal, type Choice,
 } from "@/lib/direction";
+import { extractMaterialsFromProfile, buildMaterialStats, checkDirectionMaterialRequirements } from "@/lib/material-check-client";
 
 /** 一组可点的选项：标签 + 一句说明 */
 function ChoiceGrid({ items, isOn, onToggle, cols = 2 }: { items: Choice[]; isOn: (id: string) => boolean; onToggle: (id: string) => void; cols?: 2 | 3 }) {
@@ -93,9 +89,7 @@ export default function DirectionPage() {
   const selectedGoals = purposes.map(id => PURPOSES.find(p => p.id === id)?.label).filter(Boolean).join('、');
   // 「已经有的想法」「补充要求」只用本次输入（2026-10-31）：带过来的旧想法不再接着用，否则一条想法会一直跟着每次方向走
   const carriedSettings = { ...bridge.creationSettings, userIntent: undefined, notes: undefined };
-  // 新创作方向只用四大脚本（2026-11-21 产品方）：策略随设置一路带到选题、脚本、分镜。
-  const currentSettings = mergeCreationSettings({ ...carriedSettings, tactic: undefined }, {
-    routePolicy: planningFourOnlyPolicy('direction'),
+  const currentSettings = mergeCreationSettings(carriedSettings, {
     purpose: purposeOf(selectedGoals), purposeText: selectedGoals || undefined,
     userIntent: [selectedGoals, customGoal, ideas].filter(Boolean).join('\n') || undefined,
     notes: joinUniqueLines(customGoal, ideas) || undefined,
@@ -104,6 +98,11 @@ export default function DirectionPage() {
   const [useMix, setUseMix] = useState(false);
   const [mixOverride, setMixOverride] = useState<MixSetting | null>(null);
   const [mixUsed, setMixUsed] = useState<{ resolved: ResolvedMix; count: number } | null>(null);
+  // 36 计与四大脚本的搭配比例（lib/tactic-mix）：0 = 全用 36 计，和以前一样
+  const [scriptsShare, setScriptsShare] = useState(0);
+  // 自己选脚本结构（开关）：打开就只用手选的打法，不按比例（两派只选一派，见 lib/script-route）
+  const [routeManual, setRouteManual] = useState(false);
+  const [pickedRoutes, setPickedRoutes] = useState<string[]>([]);
   const goalText = [customGoal, ideas, expandContent].filter(Boolean).join("；");
   const resolvedMix = resolveMix(profile, mixOverride, goalText);
 
@@ -111,10 +110,13 @@ export default function DirectionPage() {
   /** 正文已写完、还在核对润色和保存（2026-11-03 产品方选 A：按钮不转，结果下面一行小字） */
   const [finishing, setFinishing] = useState("");
   const [result, setResult] = useState("");
-  const generation = useGenerationTask(DIRECTION_TASK_TYPE, (text, previous) => setResult(current => !current || current === previous ? text : current), ctxLoading ? undefined : (profile?.id as string) || null);
-  const { acceptTask, updateTaskStage } = generation;
   const restoredScope = useRef<string>();
   const incoming = useRef(false);
+
+  // 素材检查（2026-12-20）
+  const materials = profile ? extractMaterialsFromProfile(profile) : [];
+  const materialStats = buildMaterialStats(materials);
+  const materialCheck = result ? checkDirectionMaterialRequirements(result, materials) : null;
 
   const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
@@ -169,10 +171,9 @@ export default function DirectionPage() {
     if (!isCurrent()) { setRunning(false); return; }
     if (left !== null && left <= 0) { openUpgrade("direction"); setRunning(false); return; }
     setResult("");
-    const historyInput = { purposes, customGoal, ideas, expandFrom: expandContent.trim() ? handoffFrom : "", expandContent, formats, onCamera, capacity, horizon, count, depth, industry, profileId: profile?.id ?? null, profileName: profile?.profile_name ?? null, contentMix: useMix ? resolvedMix.mix : null, routePolicy: currentSettings.routePolicy, creationSettings: currentSettings, originContent: [customGoal, ideas, selectedGoals].filter(Boolean).join('\n') };
+    const historyInput = { purposes, customGoal, ideas, expandFrom: expandContent.trim() ? handoffFrom : "", expandContent, formats, onCamera, capacity, horizon, count, depth, industry, profileId: profile?.id ?? null, profileName: profile?.profile_name ?? null, contentMix: useMix ? resolvedMix.mix : null, scriptsShare, creationSettings: currentSettings, originContent: [customGoal, ideas, selectedGoals].filter(Boolean).join('\n') };
     try {
       const historyId = createHistoryId();
-      const requestId = createHistoryId();
       const query = buildDirectionPrompt({
         purposes, customGoal, ideas, formats, onCamera, capacity, horizon, count, depth,
         profileSummary: profile ? buildProfileSummary(profile) : undefined,
@@ -180,22 +181,21 @@ export default function DirectionPage() {
         contextBlock: buildContextBlock(context, "direction"),
         industry: profile ? undefined : industry,
         mixBlock: useMix ? mixPromptBlock(resolvedMix, { count, unit: "个" }) : undefined,
+        scriptsShare: routeManual ? 0 : scriptsShare,
+        pickedRoutes: routeManual ? pickedRoutes : [],
         expand: expandContent.trim() ? { from: handoffFrom || "其他板块", content: expandContent, intent: intentBlock(carriedIntent({ sourceContent: expandContent, originContent: "" })) } : undefined,
       }) + creationBridgePrompt(incomingSetup) + creationSettingsBlock(currentSettings);
       setMixUsed(useMix ? { resolved: resolvedMix, count } : null);
       const res = await fetchGeneration("/api/dify/stream", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestId, taskType: DIRECTION_TASK_TYPE, query, profileId: profile ? (profile.id as string) : null, historyId, historyInput, historyOwnerId, creationSettings: currentSettings }),
+        body: JSON.stringify({ taskType: DIRECTION_TASK_TYPE, query, profileId: profile ? (profile.id as string) : null, historyId, historyInput, historyOwnerId, creationSettings: currentSettings }),
       });
       if (!res.ok) await throwApiError(res, "生成失败");
       const full = await readDifyStream(res, {
         onChunk: (_p, text) => { if (isCurrent()) setResult(text); },
         onRecovering: () => notify("网络断了一下，AI 那边还在写，写完会自动取回，请别关页面"),
         onDraftDone: () => { if (isCurrent()) { setRunning(false); setFinishing(FINISHING_NOTE); } },
-        onTaskAccepted: acceptTask,
-        onTaskStage: (next) => { updateTaskStage(next); if (isCurrent() && next.message) setFinishing(next.message); },
-        onPartialSaved: (message) => { if (isCurrent()) setFinishing(message); },
       });
       if (full.trim()) {
         // 万能模板标题精准小改：只重写命中的那几条，其余一字不动（lib/title-polish）
@@ -213,14 +213,11 @@ export default function DirectionPage() {
 
   return (
     <WorkspaceLayout
-      // 生成按钮在表单卡吸底区（2026-11-23 界面还原阶段 4，设计稿 T2）
-      footer={<GenerateFooter onClick={start} disabled={ctxLoading} busy={running} busyLabel="正在想方向…" label="出方向和思路" note="生成成功才扣 1 次" />}
       sidebar={
         <>
-          <PageHeader title="创作方向" subtitle="告诉 AI 你拍视频是为了什么，它按你的档案把方向和思路铺开，再推荐一个最好的" />
+          <PageHeader title="创作方向" subtitle="输出可执行的栏目式方向：每个方向包含栏目名、系列规则、拍摄形式，以及需要的真实素材类型" />
 
           {historyError && <p role="alert" className="mb-2 text-[12px] text-amber-600">{historyError} <button type="button" className="underline" onClick={() => void loadHistory()}>重试读取</button></p>}
-          <GenerationTaskNotice state={generation} />
           {saveError && <p role="alert" className="mb-2 text-[12px] text-amber-600">{saveError} <button type="button" className="underline" onClick={() => void retrySave()}>重试保存</button></p>}
           <CollapsibleSection title={`历史记录（${history.length}）`} defaultOpen={false}>
             {history.length === 0 && <p className="mb-2 text-[12px] text-muted-foreground">当前档案还没有记录，生成成功后会自动保存。</p>}
@@ -272,11 +269,10 @@ export default function DirectionPage() {
             <Field label="写多细" stacked>
               <ChoiceGrid items={DEPTHS} isOn={(id) => depth === id} onToggle={(id) => setDepth(id as "quick" | "full")} />
             </Field>
-            <p className="text-[11.5px] leading-relaxed text-muted-foreground">脚本结构只用四大脚本：先按人货场、人群、目的和写作对象把方向拉开，再给每个方向配一个结构，选题、脚本、分镜沿用到底。</p>
+            <Field label="脚本打法（两派只选一派）" stacked hint="36 计管怎么拍，四大脚本管怎么讲；一个方向只用一派">
+              <ScriptRouteSection manual={routeManual} onManual={setRouteManual} share={scriptsShare} onShare={setScriptsShare} picked={pickedRoutes} onPicked={setPickedRoutes} />
+            </Field>
           </CollapsibleSection>
-
-          <AccountUpdatesPanel profileId={(profile?.id as string | undefined) ?? null} />
-          <MaterialLibraryPanel profileId={(profile?.id as string | undefined) ?? null} />
 
           <CollapsibleSection title="按哪个账号来" defaultOpen>
             {ctxLoading ? (
@@ -294,12 +290,15 @@ export default function DirectionPage() {
               </Field>
             )}
           </CollapsibleSection>
+
+          <button type="button" onClick={start} disabled={ctxLoading || running} className={GENERATE_BTN}>
+            {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
+            {running ? "正在想方向…" : "出方向和思路"}
+          </button>
         </>
       }
     >
       <ResultPanel
-        // 方向卡（设计稿 P0Direction）：拆得出来就一条一张卡、可勾选带走，拆不出照旧文档卡
-        renderBody={(view, ctx) => (parseDirectionCards(view) ? <DirectionCards view={view} context={ctx} /> : null)}
         result={result}
         isGenerating={running}
         finishing={finishing}
@@ -312,6 +311,26 @@ export default function DirectionPage() {
         emptyHint="勾一下你想达到的目的（也可以自己写），AI 按你的档案把能走的方向都铺开，再推荐一个最好的"
         emptyTips={["目的可以多选，比如「引流到店 + 立人设」", "已经有想法就写上，AI 会帮你判断靠不靠谱", "出来后勾选想做的方向，点「生成选题」「脚本生成」直接接着做"]}
         generatingHint="AI 正在按你的目的想方向…"
+        footer={
+          result && (
+            <div className="mt-4 space-y-2">
+              <div className="text-[12px] text-muted-foreground">{materialStats}</div>
+              {materialCheck?.hasIssues && (
+                <div className="rounded-lg bg-amber-500/10 px-3 py-2">
+                  <div className="text-[12px] font-medium text-amber-600">⚠️ 素材检查</div>
+                  <ul className="mt-1 space-y-0.5 text-[11.5px] text-amber-600/90">
+                    {materialCheck.warnings.map((warning, i) => (
+                      <li key={i}>• {warning}</li>
+                    ))}
+                  </ul>
+                  <div className="mt-2 text-[11px] text-muted-foreground">
+                    建议：在「账号档案」中补充相关真实素材后，这些方向会更容易出选题
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        }
         onCopy={(text) => { navigator.clipboard.writeText(text); notify("已复制到剪贴板"); }}
       />
     </WorkspaceLayout>

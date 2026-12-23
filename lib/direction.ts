@@ -8,13 +8,13 @@
  * 输出用「### 方向1：…」，结果下面的勾选列表（lib/creation-items）能直接一条一条认出来。
  */
 
-import { DIRECTION_DESIGN_RULE } from './tactic-mix';
 import { creativeCraftRules } from './creative-craft';
-// 2026-11-22：三类视频的口径从 lib/content-roles 取（原来只带 tool-first-1021 的一行三句）
-import { roleView } from './content-roles';
+import { tacticsBlockedBy } from './creative-routes';
+// 2026-10-29 回到 10-21 的「工具 + 直接创作」：36 计清单用冻结的 10-21 原文（标【最适合的目的】）
+import { tacticIndex1021 as tacticIndex } from './tool-first-1021';
 import { SCRIPT_FAMILIES } from './viral-elements';
-import { FOUR_ONLY_SYSTEM_NOTE, PLANNING_SEED_SLOT } from './planning-seed-slot';
-import { fourOnlyPlanningRouteRule, PLANNING_DIVERGENCE_RULE, PLANNING_ELEMENT_FIELD, PLANNING_MOTHER_FIELDS } from './script-route';
+import { planRouteRule } from './script-route';
+import { SCRIPT_STRUCTURE_NAMES } from './tactic-mix';
 
 export const DIRECTION_TASK_TYPE = '创作方向';
 
@@ -67,10 +67,9 @@ export const HORIZON: Choice[] = [
   { id: 'long', label: '长期经营', hint: '' },
 ];
 
-// 2026-11-22 同质化整改：默认从 20 改成 12，最少 6 个。同一个账号、同一个目的硬拆 20 个，人货场撑不起，只能换皮凑数
-export const DIRECTION_COUNT_MIN = 6;
+export const DIRECTION_COUNT_MIN = 10;
 export const DIRECTION_COUNT_MAX = 40;
-export const DEFAULT_DIRECTION_COUNT = 12;
+export const DEFAULT_DIRECTION_COUNT = 20;
 
 export function clampDirectionCount(n: number): number {
   if (!Number.isFinite(n)) return DEFAULT_DIRECTION_COUNT;
@@ -100,9 +99,9 @@ export interface DirectionInput {
   industry?: string;
   /** 内容配比（lib/content-mix 的 mixPromptBlock，按方向个数换成条数）。有它就要求每个方向标明是哪种视频 */
   mixBlock?: string;
-  /** @deprecated 新方向链固定使用四大脚本，保留字段只为旧调用兼容。 */
+  /** 页面还在传（2026-10-29 回到 10-21 后提示词不再用它，只保留类型，避免页面报错） */
   scriptsShare?: number;
-  /** @deprecated 新方向链固定使用四大脚本，保留字段只为旧调用兼容。 */
+  /** 自己手选的打法（选项 key，见 lib/script-route）：有它就只用选中的，不按比例 */
   pickedRoutes?: string[];
   /**
    * 别的板块带过来、要在它上面继续拓展的方向（2026-10-06）。
@@ -131,19 +130,18 @@ export function buildDirectionPrompt(i: DirectionInput): string {
   ].filter(Boolean).join('\n');
 
   const full = i.depth === 'full';
-  // 新方向链的结构只能在四大脚本中选；结构服务母题表达，不能拿两派配额凑差异。
+  // 配比要求每个方向标明是哪种视频，代码才数得出来（lib/content-mix 的 countRoles 认「视频目的」这一行）
   const purposeField = i.mixBlock?.trim()
     ? `- **视频目的**：流量型 / 人设型 / 变现型，只写一个\n`
     : `- **对应目的**：这个方向主要服务上面哪个目的\n`;
-  const groundField = PLANNING_ELEMENT_FIELD + '\n';
-  const dealField = '- **成交理由**：仅变现型填写，写本方向要用哪一个真实卖点及怎样在画面或案例中兑现；流量型、人设型写“不适用”。\n';
-  const contentTypeField = `- **内容类型**：最后才选，写成「四大脚本·结构名」，按这个方向的母题挑最合适的一个。${fourOnlyPlanningRouteRule()}\n`;
-  // 2026-11-22：原来要求每张卡写一段「如何打破模板」，每张都写成同一段套话；缩成一句
-  const variabilityField = '- **裂变空间**：一句话，这个方向往下还能从哪些不同的素材、观众问题拍出多条（不写通用标题句式、开场和固定流程，沿用方向指定的唯一脚本结构）\n';
+  const contentTypeField = `- **内容类型**：${planRouteRule({ share: i.scriptsShare, picked: i.pickedRoutes })} 36 计按这个方向的目的优先挑【】里对应的计；任何脚本结构配上爆款元素都是大流量；用户选了形式的，优先挑形式最接近的计。写成「36计·第N计 计名」或「四大脚本·结构名」（四大脚本的结构名只能从这些里选，一字不差：${SCRIPT_STRUCTURE_NAMES.join('、')}），二者只选一派\n`;
+  const variabilityField = '- **裂变空间**：方向给共同的目的、范围和机制；不提供每期通用的标题句式、开场、人物轮换或固定事件顺序。每期从真实素材中另选观众问题、爆款元素、证据、镜头动作与表达框架；示例仅作灵感，禁止改名词照搬。若此方向天然容易被拍成同一个模板，写明哪些素材/元素/结构可用于打破模板。\n';
   // 视频任务：这张方向卡要让观众做到什么，选题和脚本都照它走（内容树的 task 字段，2026-10-30）
   const taskField = `- **视频任务**：一句话，写清这条视频要让观众做到什么（停下来、信你、关注、来店等），和上面的视频目的一致\n`;
-  const fields = DIRECTION_DESIGN_RULE + '\n' + PLANNING_MOTHER_FIELDS + '\n' + purposeField + groundField + dealField + contentTypeField + variabilityField + taskField + (full
-    ? `- **内容方向**：一两句话写议题范围和取材线索。拍摄建议单列在「怎么拍」，范围内不写统一节目流程。
+  // 素材要求（2026-12-20）：每个方向必须说明需要什么类型的真实素材
+  const materialField = `- **素材要求**：这个方向需要档案里的哪类真实素材（从以下类型中选择）：顾客故事、顾客纠纷、行业内幕、日常工作、产品故事、经营难题、成功案例、踩坑经历。系统会自动检查档案里该类素材的数量，不足 10 条的会标记为「素材不足」\n`;
+  const fields = purposeField + contentTypeField + variabilityField + taskField + materialField + (full
+    ? `- **内容方向**：一两句话说清这一类拍什么范围、从哪类素材取材（不写具体哪一条）
 - **为什么能达到目的**：说清楚因果，结合这个账号的实际情况
 - **核心思路**：一两句话，别人一听就懂
 - **切入角度**：给几个能分别展开的观众问题或观察维度，说明各自能取什么素材
@@ -151,7 +149,7 @@ export function buildDirectionPrompt(i: DirectionInput): string {
 - **看什么数据**：拍完看哪个数字判断这个方向行不行
 - **难度**：低 / 中 / 高，一句话说投入
 - **节奏**：放在第几周`
-    : `- **内容方向**：一两句话写议题范围和取材线索。具体标题、拍摄流程与结论留给各条选题。
+    : `- **内容方向**：一两句话说清这一类拍什么范围、从哪类素材取材（不写具体哪一条）
 - **为什么**：一两句，和档案、目的挂上
 - **节奏**：放在第几周`);
   const mix = i.mixBlock?.trim()
@@ -181,14 +179,14 @@ ${goal}`;
     ? '## 📌 这个方向的思路\n三到五行：这个方向的核心是什么（主题、目的、为什么能起量），这个账号做它的最大优势和最大短板是什么。'
     : '## 📌 这个方向的思路\n三到五行：他的目的拆开是哪几件事、这个账号做这件事的最大优势和最大短板是什么，这一批方向怎么分工。';
   const scriptFamilies = SCRIPT_FAMILIES.map((s) => `- **${s.name}**（${s.purpose}）：${s.note}`).join('\n');
-  const tactics = ['## 四大脚本（薛老师）与爆款元素', scriptFamilies, '## 怎么把方向拉开（必须照做）', PLANNING_DIVERGENCE_RULE, PLANNING_SEED_SLOT, FOUR_ONLY_SYSTEM_NOTE].join('\n\n') + '\n\n';
+  const tactics = `## 起号 36 计（小黄）：供选择的表达机制参考，不是每个方向的固定节目\n每一计的公式只是可选创意工具，不自动成为方向卡的标题、开场或每期事件骨架。不得因为方向选了地域差异就默认安排两地人物轮流做事、轮流解释或评论投票；只有用户本轮明确指定两地实测/直接对照时才可纳入一条。\n\n${tacticIndex({ exclude: tacticsBlockedBy(i.contextBlock) })}\n\n## 四大脚本（薛老师）：辅助，管话怎么讲\n${scriptFamilies}\n\n`;
   const mixTable = i.mixBlock?.trim()
-    ? `## 📊 配比一览\n| 目的 | 条数 | 主要用什么类型 |\n三行，流量型 / 人设型 / 变现型。表格按实际安排汇总，每种目的都能使用四大脚本搭配爆款元素。方向中的打法只作灵感，不将某个公式扩展为所有内容的固定叙述模板。\n\n`
+    ? `## 📊 配比一览\n| 目的 | 条数 | 主要用什么类型 |\n三行，流量型 / 人设型 / 变现型。**流量型那一行只写流量打法**（反向操作、冷知识、借势、地域差异、街头采访、整蛊等），不写教知识、行业干货、避坑；教知识只放变现型那一行。方向中的打法只作灵感，不将某个公式扩展为所有内容的固定叙述模板。\n\n`
     : '';
   const differ = ex
     ? `- ${i.count} 个方向都必须守住上面那个方向的主题、目的和核心角度——是它的不同切口、不同拍法、不同出镜方式，彼此要拉开；不许另起和它主题无关的方向，也不能只是把它换个说法
 - 它原文里已经列的子方向、选题示例，编导手上已经有了：可以往深里做，但不要原样照抄`
-    : `- ${i.count} 个方向要真的不一样：全部服务用户原定目的，按上面「怎么把方向拉开」在人货场切点、人群时刻、写作对象、证据上拉开，不能只是换个说法；用户只给一个目的就不增加其他目的，多目的按用户明确要求兼顾`;
+    : `- ${i.count} 个方向要真的不一样：全部服务用户原定目的，在子议题、对象、材料、思路或拍法上拉开，不能只是换个说法；用户只给一个目的就不增加其他目的，多目的按用户明确要求兼顾`;
 
   return `${head}
 ${i.ideas?.trim() ? `\n## 他自己已经有的想法（要认真对待：好的就展开成方向，不靠谱的直说哪里不行、怎么改）\n${i.ideas.trim()}\n` : ''}
@@ -218,8 +216,6 @@ ${fields}
 ## ⚠️ 这次先别做的
 两三条，说清为什么（结合档案里的禁忌、资源和目的）。
 
-${roleView('planning')}
-
 ## 要求
 ${differ}
 - 他在想法或补充要求里写到的季节、时间点（如「秋天」）是本轮硬条件：每个方向和拍法都按它来，不许换成档案或历史里别的季节，也不许写成其他时令（比如冬天）
@@ -229,6 +225,7 @@ ${differ}
 - 方向要具体到这个账号：写这家店真的会发生的事、真的在卖的东西，不要写成放之四海皆准的套话
 - **不要替他编经历和数字**：档案里没有的人生经历、事件写成「【换成你的：……】」给个参考方向；没有的人数、金额、播放量写成 X
 - 不说"揭秘"，不用绝对化用语，不诋毁同行
+
 - 大白话，不要"赋能""打造""矩阵"这类词
-${creativeCraftRules({ intent: ex?.intent || i.customGoal, selected: ex?.content, source: i.ideas, context: i.contextBlock, userWords: [i.customGoal, i.ideas].filter(Boolean).join('\n') })}`;
+${creativeCraftRules({ intent: ex?.intent || i.customGoal, selected: ex?.content, source: i.ideas, context: i.contextBlock })}`;
 }

@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import type { HandoffPayload } from '@/lib/handoff';
 import { useAutoCreationSetup } from '@/hooks/useAutoCreationSetup';
 import { CreationSetupNotice } from '@/components/workspace/CreationSetupNotice';
-import { mergeCreationSettings, settingsForResult, scriptFormOfTopic, REVIEW_SCRIPT_TYPES, topicReasonIds, isPlanningFourOnlyPolicy } from '@/lib/creation-settings';
+import { mergeCreationSettings, settingsForResult, scriptFormOfTopic, REVIEW_SCRIPT_TYPES, topicReasonIds } from '@/lib/creation-settings';
 import { GeneratingIndicator } from '@/components/ui/generating-indicator';
 
 
@@ -13,27 +13,22 @@ import { openCreationSafely } from "@/lib/creation-session";
 import { topicReference, carriedIntent, originForResult, isTopicDirectionSource } from '@/lib/creation-continuation';
 import { buildCreationHandoff } from '@/lib/creation-flow';
 import { GROWTH_TACTICS } from "@/lib/growth-tactics";
-import { VIRAL_ELEMENTS, viralElementById, industryKeysOf, elementFitNote, elementsPerTopic, DIFFICULTY_HINTS } from "@/lib/viral-elements";
+import { VIRAL_ELEMENTS, viralElementById, industryKeysOf, elementFitNote, elementsPerTopic } from "@/lib/viral-elements";
 import { CONTENT_ROLE_LIST, ROLE_SPECS, type ContentRole } from "@/lib/content-roles";
 import { resolveMix, type MixSetting, type ResolvedMix } from "@/lib/content-mix";
 import { ContentMixBar, MixCheckLine } from "@/components/workspace/ContentMix";
 import { ROUTE_LIST, ROUTE_HINTS, type CreativeRoute } from "@/lib/creative-routes";
-import { directionRouteCards, routeFields, topicRouteOf, topicRoutesOf, tacticOfRoute } from "@/lib/script-route";
-import { AUTO_TACTIC } from '@/lib/creative-routes';
+import { topicRouteOf, topicRoutesOf, tacticOfRoute } from "@/lib/script-route";
 import { throwApiError, fetchGeneration } from "@/lib/api-error";
 import { notifyGenerated } from "@/lib/upgrade";
 import { createWork, listWorks, type Work } from "@/lib/works";
 import { TopicList, type TopicStage } from "@/components/workspace/TopicList";
 import { TopicLibrary } from "@/components/workspace/TopicLibrary";
-import { TopicCards, parseTopicCards } from "@/components/topic/TopicCards";
 import { splitTopicSections, removeTopicSection, batchBelongsToProfile } from "@/lib/topic-library";
 import { Field } from "@/components/form/Field";
 import { CollapsibleSection } from "@/components/form/CollapsibleSection";
-import { INPUT_CLS, SELECT_CLS, TEXTAREA_CLS, chipCls } from "@/components/form/controls";
-import { GenerateFooter, Segmented } from "@/components/kit";
+import { INPUT_CLS, SELECT_CLS, TEXTAREA_CLS, GENERATE_BTN, chipCls } from "@/components/form/controls";
 import { WorkspaceLayout } from "@/components/workspace/WorkspaceLayout";
-import { AccountUpdatesPanel } from "@/components/workspace/AccountUpdatesPanel";
-import { MaterialLibraryPanel } from "@/components/workspace/MaterialLibraryPanel";
 import { PageHeader } from "@/components/workspace/PageHeader";
 import { ResultPanel } from "@/components/workspace/ResultPanel";
 import { HistoryPanel } from "@/components/workspace/HistoryPanel";
@@ -47,9 +42,10 @@ import { getActiveProfileId, setActiveProfileId, onActiveProfileChange } from '@
 
 import { useState, useEffect, useMemo } from "react";
 import { readTopicContract } from "@/lib/creation-tree";
-import { readDifyStream, FINISHING_NOTE, type TopicBatchStatus } from '@/lib/sse-stream';
+import { readDifyStream, FINISHING_NOTE, topicBatchNotice, type TopicBatchStatus } from '@/lib/sse-stream';
+import { polishTitlesRemote } from '@/lib/title-polish';
 import { CommentQuestions } from '@/components/topic/CommentQuestions';
-import { Lightbulb, Users, Target, Sparkles, Zap, Heart, DollarSign, Eye, Flame, FileText } from "lucide-react";
+import { Lightbulb, Loader2, Users, Target, Sparkles, Zap, Heart, DollarSign, Eye, Flame, FileText } from "lucide-react";
 import ContinuousDialog from '@/components/ContinuousDialog';
 import { notify, confirmDialog } from '@/components/ui/feedback';
 import { VoiceInputButton } from '@/components/voice/VoiceInputButton';
@@ -59,16 +55,12 @@ import { appendTranscript } from '@/lib/voice-input';
 import { ALL_DEAL_REASONS } from './constants';
 import type { Profile, Positioning } from './types';
 import { useGenerationPage } from '@/hooks/useGenerationPage';
-import { useGenerationTask } from '@/hooks/useGenerationTask';
-import { GenerationTaskNotice } from '@/components/workspace/GenerationTaskNotice';
 import { useRestoreLastResult } from '@/hooks/useRestoreLastResult';
 import { postSafely } from '@/lib/safe-post';
-
 import { buildTopicBoardQuery, topicCreationSettings, topicSettingsFromDirection } from '@/lib/boards/topic-query';
 import { completeBatch } from '@/lib/topic-batch';
-import { createHistoryId } from '@/lib/history-id';
-import { topicQualityContract, topicQualityInstanceMap, stripTopicQualityMetadata } from '@/lib/topic-quality';
-import { TopicQualityPanel } from '@/components/topic/TopicQualityPanel';
+import { extractMaterialsFromProfile, buildMaterialStats } from '@/lib/material-check-client';
+import type { RealMaterial } from '@/lib/material-pool';
 
 export default function TopicPage() {
   const beginProfileRequest = useProfileRequestGuard();
@@ -145,8 +137,7 @@ export default function TopicPage() {
   // 快速 3 条（2026-10-09 产品方要的档位）：用户自己选了快，才压篇幅；默认档位照旧不设上限
   const [quickTopics, setQuickTopics] = useState(false);
   const [withHook] = useState(true);
-  // 2026-11-21 产品方：默认高创意（每条叠加 2 个爆款元素）
-  const [difficulty, setDifficulty] = useState("高创意");
+  const [difficulty, setDifficulty] = useState("中等创意");
   /**
    * 这一批选题用哪一计拍。空 = 不指定，模型自由发挥。
    * 从起号页「按这一计去选题」带过来，也可以在这一页直接选。
@@ -183,70 +174,21 @@ export default function TopicPage() {
     const ownHistory = batch ? [batch] : history;
     const ownSettings = settingsForResult(ownResult, ownHistory, currentSettings);
     const ownOrigin = originForResult(ownResult, ownHistory, originContent || sourceReference);
-    const selectedSection = splitTopicSections(stripTopicQualityMetadata(ownResult)).find((section) => section.title === title);
-    const routeKey = topicRouteOf(body ?? selectedSection?.body ?? '');
-    const route = routeKey ? routeFields(routeKey) : null;
-    const reading = selectedSection ? readTopicContract(ownResult, title) : null;
-    if (stage === '脚本生成' && selectedSection && (!reading?.node || !route)) {
-      notify('这条选题的脚本结构不完整或同时混用了两套体系，请先明确一个精确结构再生成脚本', 'error');
-      return;
-    }
-    const topicQuality = selectedSection ? topicQualityContract(selectedSection) : undefined;
-    const topicBatchId = batch?.id || activeTopicHistoryId || history.find((item) => item.result === ownResult)?.id;
-    let topicInstanceId = topicInstanceIds[title];
-    if (topicBatchId && (batchId || !topicInstanceId)) {
-      try {
-        const response = await fetch(`/api/topics?historyId=${encodeURIComponent(topicBatchId)}`, { cache: 'no-store' });
-        const data = response.ok ? await response.json() : null;
-        topicInstanceId = data?.topicInstances?.find((item: { title: string; id: string; status: string }) => item.title === title && item.status !== 'deleted')?.id || topicInstanceId;
-      } catch {
-        // Older deployments may not have the stable-instance migration yet.
-      }
-    }
-    const topicSettings = mergeCreationSettings(
-      ownSettings,
-      { topic: title, ...scriptFormOfTopic(body ?? selectedSection?.body ?? '') },
-    );
-    if (route) {
-      if (route.tactic !== AUTO_TACTIC) {
-        topicSettings.tactic = route.tactic;
-        delete topicSettings.structure;
-        delete topicSettings.scriptType;
-      } else {
-        delete topicSettings.tactic;
-        topicSettings.structure = route.structure;
-        topicSettings.scriptType = scriptFormOfTopic(body ?? selectedSection?.body ?? '').scriptType;
-      }
-    }
     const workId = await createWork(title, selectedProfileId || null);
     // 持久保存后再跳（lib/creation-session）：刷新、换设备都能接着这一条
     await openCreationSafely({
-      ...buildCreationHandoff('topic', stage === '脚本生成' ? 'script' : stage === '标题封面' ? 'title' : 'growth', body || title, {
-        topic: title,
-        settings: topicSettings,
-        originContent: ownOrigin,
-        topicQuality,
-        topicInstanceId,
-        topicHistoryId: topicBatchId,
-      }),
+      ...buildCreationHandoff('topic', stage === '脚本生成' ? 'script' : stage === '标题封面' ? 'title' : 'growth', body || title, { topic: title, settings: mergeCreationSettings(ownSettings, { topic: title, ...scriptFormOfTopic(body ?? '') }), originContent: ownOrigin }),
       from: "选题策划",
       topic: title,
-      topicQuality,
-      topicInstanceId,
-      topicHistoryId: topicBatchId,
       workId: workId ?? undefined,
       tab: stage === "开篇钩子" ? "opening" : undefined,
-      // 路线只从当前选中选题读取，不能被页面或批次残留的另一派覆盖。
-      tactic: route ? (route.tactic === AUTO_TACTIC ? undefined : route.tactic) : undefined,
+      // 打法跟着选题一路走，脚本才能按这一计的结构公式排。
+      // 没整批指定时，看这一条自己标的是哪一计
+      // 一条选题只归一派（见 lib/script-route）：标了 36 计就带那一计，标了四大脚本就不带计
+      tactic: (batch ? ownSettings.tactic : tactic) || tacticOfRoute(topicRouteOf(body ?? "")) || undefined,
       note:
         stage === "脚本生成" && body
-          ? buildCreationHandoff('topic', 'script', body, {
-              topic: title,
-              settings: topicSettings,
-              originContent: ownOrigin,
-              topicQuality,
-              topicInstanceId,
-            }).note
+          ? buildCreationHandoff('topic', 'script', body, { topic: title, settings: mergeCreationSettings(ownSettings, { topic: title, ...scriptFormOfTopic(body ?? '') }), originContent: ownOrigin }).note
           : undefined,
     }, (u) => router.push(u), (m) => notify(m, 'error'));
   };
@@ -260,9 +202,6 @@ export default function TopicPage() {
   /** 选题已写完、还在润色标题和保存（2026-11-03 产品方选 A：按钮不转，结果下面一行小字） */
   const [finishing, setFinishing] = useState("");
   const [result, setResult] = useState("");
-  const [activeTopicHistoryId, setActiveTopicHistoryId] = useState<string | null>(null);
-  const [topicInstanceIds, setTopicInstanceIds] = useState<Record<string, string>>({});
-  const generation = useGenerationTask('选题策划', (text, previous) => setResult(current => !current || current === previous ? text : current), selectedProfileId || null);
   // 打法认不出结构的选题：带去脚本页会要手选，这里先明示（2026-10-31）
   const unreadTopics = useMemo(
     () => parseTopicOptions(result).map((title) => ({ title, reading: readTopicContract(result, title) })).filter((x) => !x.reading.node),
@@ -398,7 +337,6 @@ export default function TopicPage() {
   }, []);
 
   const directionSeed = isTopicDirectionSource(sourceFrom || incomingSetup?.from, sourceReference);
-  const inheritedRoutes = directionSeed ? directionRouteCards(sourceReference) : [];
   const autoSetup = useAutoCreationSetup(incomingSetup, creatorContext, contextLoading, inherited => {
     const s = directionSeed ? topicSettingsFromDirection(inherited) : inherited;
     setMode('quick'); setAccountStage(creatorContext.profile?.account_stage || '有定位，需要内容方向');
@@ -426,12 +364,10 @@ export default function TopicPage() {
     // 方向原文已经作为「方向种子」在参考内容里，核心目的照样守住；个人要求只留给编导自己写的话
     setPersonalRequirement('');
   });
-  // 新内容规划、创作方向带来的方向只用四大脚本：不显示 36 计和改路线入口。
-  const fourOnlyChain = directionSeed && isPlanningFourOnlyPolicy(autoSetup.settings.routePolicy);
   // 和助理共用同一个算法（lib/boards/topic-query），同样的输入得到同样的创作设置
   const currentSettings = topicCreationSettings({
     keyword1, personalRequirement, sourceReference, selectedPlatforms, selectedTracks, selectedContentTypes, selectedStyles,
-    selectedElements, selectedDealReasons, topicRole, topicCount, tactic, route, routeExplicit, autoSettings: autoSetup.settings, creatorContext, directionSeed,
+    selectedElements, selectedDealReasons, topicRole, topicCount, tactic, autoSettings: autoSetup.settings, creatorContext, directionSeed,
   });
 
   // 配比按哪个档案算：快速模式选的那个，没有就用侧边栏当前档案
@@ -449,6 +385,22 @@ export default function TopicPage() {
     if (!accountStage && mode === "custom") {
       notify("请选择账号阶段");
       return;
+    }
+
+    // 素材检查（2026-12-20）
+    const selectedProfile = profiles.find(p => p.id === selectedProfileId);
+    if (selectedProfile) {
+      const materials = extractMaterialsFromProfile(selectedProfile);
+      const minRequired = Math.min(topicCount, 10); // 至少需要和选题数量相当的素材
+
+      if (materials.length < minRequired) {
+        const materialStats = buildMaterialStats(materials);
+        notify(
+          `素材不足：当前档案仅有 ${materials.length} 条真实素材，建议至少 ${minRequired} 条。请先在「账号档案」中补充顾客故事、纠纷案例、行业内幕等内容。`,
+          "error"
+        );
+        return;
+      }
     }
 
     setIsGenerating(true);
@@ -602,7 +554,6 @@ export default function TopicPage() {
 
       let batch: TopicBatchStatus | undefined;
       const generateOnce = async () => {
-        const requestId = createHistoryId();
         const response = await fetchGeneration("/api/dify/stream", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -610,7 +561,6 @@ export default function TopicPage() {
             // 见 script 页同处说明：taskType 决定检索提示词、会话隔离与用量归属。
             // 后端检测到已有 query 时会沿用这里拼好的完整提示词，不再自行拼装。
             taskType: "选题策划",
-            requestId,
             creationSettings: currentSettings,
             // 记忆按档案隔离，避免代运营时多个账号的上下文互相串台。
             profileId: selectedProfileId || null,
@@ -627,9 +577,6 @@ export default function TopicPage() {
         return readDifyStream(response, {
           onChunk: (_piece, full) => { if (isCurrent()) setResult(full); },
           onStatus: (message) => { if (isCurrent()) setFinishing(message); },
-          onTaskAccepted: generation.acceptTask,
-          onTaskStage: (next) => { generation.updateTaskStage(next); if (isCurrent() && next.message) setFinishing(next.message); },
-          onPartialSaved: (message) => { if (isCurrent()) setFinishing(message); },
           onTopicBatch: (status) => { batch = status; },
         });
       };
@@ -637,18 +584,17 @@ export default function TopicPage() {
       // 立即显示第一批结果，不等待后续处理
       if (isCurrent() && first) setResult(first);
       
-      const accumulatedText = await completeBatch(first, topicCount, generateOnce);
+      const accumulatedText = batch ? first : await completeBatch(first, topicCount, generateOnce);
       // 补写完成后立即更新
       if (isCurrent()) setResult(accumulatedText);
       
-      if (batch && batch.count < batch.requested && isCurrent()) {
-        notify(`已生成 ${batch.count}/${batch.requested} 条，正在补写缺少的选题`, undefined, 7000);
-      }
+      const batchNotice = batch ? topicBatchNotice(batch) : '';
+      if (batchNotice && isCurrent()) notify(batchNotice, undefined, 7000);
       // 条数够了、不用再补写，按钮停转；下面的润色和保存照常做完，期间结果下面一行小字（这页会补写，所以不用 onDraftDone）
       if (accumulatedText && isCurrent()) { setIsGenerating(false); setFinishing(FINISHING_NOTE); }
 
-      // 选题正文是用户的交付物：不再二次远程润色、改标题或改写内容。
-      const polishedText = accumulatedText;
+      // 撞题（标题重复）、模板标题、不符合现实的句子：精准小改后再显示和保存（lib/title-dedupe、lib/title-polish）
+      const polishedText = accumulatedText && !batch ? await polishTitlesRemote(accumulatedText) : accumulatedText;
       // 润色完成后再更新一次
       if (isCurrent() && polishedText !== accumulatedText) setResult(polishedText);
 
@@ -663,17 +609,6 @@ export default function TopicPage() {
           })
         });
         if (response.ok) {
-          const saved = await response.json().catch(() => null);
-          if (saved?.result) setResult(saved.result);
-          if (saved?.id) {
-            setActiveTopicHistoryId(saved.id);
-            try {
-              const instancesResponse = await fetch(`/api/topics?historyId=${encodeURIComponent(saved.id)}`, { cache: 'no-store' });
-              const instancesData = instancesResponse.ok ? await instancesResponse.json() : null;
-              if (instancesData?.topicInstances) setTopicInstanceIds(topicQualityInstanceMap(stripTopicQualityMetadata(saved.result || polishedText), instancesData.topicInstances));
-            } catch { setTopicInstanceIds({}); }
-          }
-          if (saved?.topicInstanceIds && typeof saved.topicInstanceIds === 'object') setTopicInstanceIds(saved.topicInstanceIds);
           await loadHistory();
         }
         // 生成成功：快用完了就轻轻提醒一次（这一页不走 saveGenerationHistory，单独发）
@@ -690,64 +625,39 @@ export default function TopicPage() {
   };
 
   // 结果下方「继续创作」和两个快捷按钮共用：目的、人群、结构、源资料一起往下带
-  const topicFlow = {
-    settings: settingsForResult(result, history, currentSettings),
-    originContent: originForResult(result, history, originContent || sourceReference),
-  };
-  // 查重（lib/topic-dup）：核对润色做完、标题定下来以后再比，这个号有拍过、发过的才比
-  const topicDupCheck = !finishing && !!selectedProfileId && !!creatorContext.doneList?.length ? selectedProfileId : null;
-  const topicBodyOf = (title: string) => splitTopicSections(stripTopicQualityMetadata(result)).find((s) => s.title === title)?.body;
-  // 这批拆得出选题卡吗（ResultPanel 里用同一个函数判断）；拆得出就不再单列「挑一条接着做」
-  const cardsShown = !!result && !finishing && !!parseTopicCards(stripTopicQualityMetadata(result));
-  // 表单卡右上角的紫色小字：自动带上了什么（不报项数——带入的是档案和简报整段，数项数是凑数）
-  const formNote = autoSetup.preparing
-    ? "正在承接原方案…"
-    : autoSetup.settings.topic
-      ? "已承接原方案并自动配好"
-      : creatorContext.profile?.profile_name
-        ? "已自动带上账号档案"
-        : undefined;
+  const topicFlow = { settings: settingsForResult(result, history, currentSettings), originContent: originForResult(result, history, originContent || sourceReference) };
   return (
     <WorkspaceLayout
-      formNote={formNote}
-      footer={
-        <GenerateFooter
-          onClick={handleGenerate}
-          disabled={autoSetup.preparing || contextLoading}
-          busy={isGenerating}
-          busyLabel="策划中…"
-          label={`生成 ${topicCount} 条选题`}
-          // 时长和下面「生成中」的估计（90 秒）、快速版的说明（一分钟）同一口径；只有生成成功才扣次数（api-guard 结算）
-          note={`${quickTopics ? "大约 1 分钟" : "大约 1 分半"} · 生成成功才扣 1 次`}
-        />
-      }
       sidebar={
         <>
-          <PageHeader
-            title="选题策划"
-            subtitle="结合账号定位与爆款元素，一次给出多条可直接拍的选题"
-            meta={sourceReference && sourceFrom ? `已带入：${sourceFrom}` : undefined}
-          />
-          <GenerationTaskNotice state={generation} />
+          <PageHeader title="选题策划" subtitle="把方向变成具体标题，每个选题强制绑定档案里的真实素材，确保可拍、不编造" />
           {historyError && <p role="alert" className="mb-2 text-[12px] text-amber-600">{historyError} <button type="button" className="underline" onClick={() => void loadHistory()}>重试读取</button></p>}
-          <AccountUpdatesPanel profileId={selectedProfileId || null} />
-          <MaterialLibraryPanel profileId={selectedProfileId || null} />
           {sourceReference && <CollapsibleSection title={`来自${sourceFrom}的参考内容`} defaultOpen>
             <textarea aria-label="创作参考内容" value={sourceReference} onChange={e => setSourceReference(e.target.value)} rows={5} className={TEXTAREA_CLS} />
             <button onClick={() => setSourceReference('')} className="mt-2 text-xs text-muted-foreground hover:text-foreground">清除参考内容</button>
           </CollapsibleSection>}
 
-          {/* 模式切换：快速 = 用已存的档案和定位；自定义 = 手动填写账号情况和内容方向 */}
-          <Segmented
-            full
-            label="填写方式"
-            value={mode as "quick" | "custom"}
-            onChange={setMode}
-            options={[
-              { value: "quick", label: "快速模式 · 用档案" },
-              { value: "custom", label: "自定义 · 手动填" },
-            ]}
-          />
+          {/* 模式切换：分段控件比两个并排按钮干净，选中的那个才有实体感 */}
+          <div className="glass-panel flex gap-1 rounded-2xl p-1">
+            {([
+              { id: "quick", label: "⚡ 快速模式", hint: "用已存的档案和定位" },
+              { id: "custom", label: "🎨 自定义", hint: "手动填写所有字段" },
+            ] as const).map((m) => (
+              <button
+                key={m.id}
+                onClick={() => setMode(m.id)}
+                title={m.hint}
+                aria-pressed={mode === m.id}
+                className={`flex-1 rounded-xl py-2.5 text-[13px] font-medium transition-all ${
+                  mode === m.id
+                    ? "btn-brand"
+                    : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground"
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
 
           {/*
             原来快速模式下有「个人档案 / 账号定位」两个必选下拉框。
@@ -857,26 +767,13 @@ export default function TopicPage() {
             拍法。爆款元素管"讲什么内容"，拍法管"用什么形式拍"，两件事。
             37 计平铺出来太多，这里只做一个下拉；真要挑还是去起号页看完整说明。
           */}
-          {fourOnlyChain ? <CollapsibleSection title="方向指定的脚本结构（只用四大脚本）" defaultOpen>
-            {inheritedRoutes.length
-              ? inheritedRoutes.map((card, i) => <p key={i}>{card.name} · {card.label}</p>)
-              : <p className="text-[12px] text-muted-foreground">这个方向来自只用四大脚本的规划，每条选题会用一个四大脚本结构。</p>}
-          </CollapsibleSection> : inheritedRoutes.length && !routeExplicit ? <CollapsibleSection title="方向指定的脚本结构" defaultOpen>
-            {inheritedRoutes.map((card, i) => <p key={i}>{card.name} · {card.label}</p>)}
-            <button
-              type="button"
-              onClick={() => setRouteExplicit(true)}
-              className="mt-2 text-xs text-primary underline"
-            >
-              本轮改用其他结构
-            </button>
-          </CollapsibleSection> : <CollapsibleSection title="打法（四大脚本 / 起号 36 计）" defaultOpen>
+          <CollapsibleSection title="打法（四大脚本 / 起号 36 计）" defaultOpen>
             <Field
               label="用哪套打法"
               stacked
               hint={tactic ? `已指定第 ${GROWTH_TACTICS.find((t) => t.name === tactic)?.no} 计` : directionSeed && !routeExplicit ? '按每条选题的素材和看点自动选择拍法' : ROUTE_HINTS[route]}
             >
-              <div className="flex flex-wrap gap-[7px]">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                 {ROUTE_LIST.map((r) => {
                   const picked = !tactic && route === r;
                   return (
@@ -889,7 +786,9 @@ export default function TopicPage() {
                         setTactic("");
                       }}
                       aria-pressed={picked}
-                      className={chipCls(picked)}
+                      className={`glass-interactive rounded-xl border px-2 py-1.5 text-center text-[11px] ${
+                        picked ? "glass-selected text-primary" : "glass-panel text-muted-foreground"
+                      }`}
                     >
                       {r}
                     </button>
@@ -909,10 +808,7 @@ export default function TopicPage() {
             >
               <select
                 value={tactic}
-                onChange={(e) => {
-                  setTactic(e.target.value);
-                  setRouteExplicit(true);
-                }}
+                onChange={(e) => setTactic(e.target.value)}
                 className={SELECT_CLS}
               >
                 <option value="">不指定</option>
@@ -931,20 +827,20 @@ export default function TopicPage() {
                 </div>
               </div>
             )}
-          </CollapsibleSection>}
+          </CollapsibleSection>
 
-          <CollapsibleSection title="爆款元素" hint={selectedElements.length > 0 ? `已选 ${selectedElements.length} 个` : "不选就由 AI 挑"} defaultOpen>
+          <CollapsibleSection title="爆款元素" defaultOpen>
             <Field
               label="爆款元素"
               optional
               stacked
               hint={
                 selectedElements.length > 0
-                  ? `已选 ${selectedElements.length} 个，每条${elementsPerTopic(difficulty) >= 2 ? "叠加 2" : "用 1"} 个，轮流用到各条上`
-                  : `不选就从八个里挑，每条${elementsPerTopic(difficulty) >= 2 ? "叠加 2" : "用 1"} 个（由下面的创意难度定）`
+                  ? `已选 ${selectedElements.length} 个，每条用 ${elementsPerTopic(difficulty)} 个，轮流用到各条上`
+                  : `不选就从八个里挑，每条用 ${elementsPerTopic(difficulty)} 个（由下面的创意难度定）`
               }
             >
-              <div className="flex flex-wrap gap-[7px]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {explosiveElements.map((elem) => {
                   const picked = selectedElements.includes(elem.id);
                   return (
@@ -953,22 +849,29 @@ export default function TopicPage() {
                       onClick={() => toggleSelection(elem.id, selectedElements, setSelectedElements)}
                       aria-pressed={picked}
                       title={elem.desc}
-                      className={chipCls(picked)}
+                      className={`glass-interactive rounded-xl border p-2 text-center ${
+                        picked ? "glass-selected" : "glass-panel"
+                      }`}
                     >
-                      <elem.icon className="h-3.5 w-3.5" aria-hidden />
-                      {elem.zhName}
+                      <elem.icon
+                        className={`mx-auto h-4 w-4 ${picked ? "text-primary" : "text-muted-foreground"}`}
+                      />
+                      <div
+                        className={`mt-1 text-[11px] font-medium leading-none ${
+                          picked ? "text-primary" : "text-muted-foreground"
+                        }`}
+                      >
+                        {elem.zhName}
+                      </div>
                     </button>
                   );
                 })}
               </div>
               {elementNote && <p className="mt-1.5 text-[11.5px] text-amber-700 dark:text-amber-400">{elementNote}</p>}
             </Field>
-          </CollapsibleSection>
-
-          <CollapsibleSection title="这批选题的目的" defaultOpen>
 
             <Field
-              label="目的"
+              label="这批选题的目的"
               stacked
               hint={
                 topicRole === '按配比'
@@ -976,7 +879,7 @@ export default function TopicPage() {
                   : ROLE_SPECS[topicRole].job
               }
             >
-              <div className="flex flex-wrap gap-[7px]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                 {(['按配比', ...CONTENT_ROLE_LIST] as const).map((r) => {
                   const picked = topicRole === r;
                   return (
@@ -984,7 +887,9 @@ export default function TopicPage() {
                       key={r}
                       onClick={() => setTopicRole(r)}
                       aria-pressed={picked}
-                      className={chipCls(picked)}
+                      className={`glass-interactive rounded-xl border px-2 py-1.5 text-center text-[11px] ${
+                        picked ? "glass-selected text-primary" : "glass-panel text-muted-foreground"
+                      }`}
                     >
                       {r}
                     </button>
@@ -1015,7 +920,7 @@ export default function TopicPage() {
                     : "不选的话，变现型选题从档案卖点里找成交理由"
               }
             >
-              <div className="flex flex-wrap gap-[7px]">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                 {ALL_DEAL_REASONS.map((r) => {
                   const picked = selectedDealReasons.includes(r.id);
                   return (
@@ -1024,7 +929,9 @@ export default function TopicPage() {
                       onClick={() => toggleSelection(r.id, selectedDealReasons, setSelectedDealReasons)}
                       aria-pressed={picked}
                       title={r.desc}
-                      className={chipCls(picked)}
+                      className={`glass-interactive rounded-xl border px-2 py-1.5 text-center text-[11px] ${
+                        picked ? "glass-selected text-primary" : "glass-panel text-muted-foreground"
+                      }`}
                     >
                       {r.label}
                     </button>
@@ -1034,52 +941,7 @@ export default function TopicPage() {
             </Field>
           </CollapsibleSection>
 
-          {/* 生成数量放在进阶设置前面（设计稿 T2：生成数量是最后一个编号段，进阶设置收在最底下） */}
-          <CollapsibleSection title="生成数量与难度" defaultOpen>
-            <Field label="生成数量">
-              <div className="flex flex-wrap gap-[7px]">
-                <button
-                  type="button"
-                  onClick={() => { setTopicCount(3); setQuickTopics(true); }}
-                  aria-pressed={quickTopics}
-                  className={chipCls(quickTopics)}
-                >
-                  3 条 · 快速版
-                </button>
-                {[5, 10, 15, 20].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => { setTopicCount(n); setQuickTopics(false); }}
-                    aria-pressed={!quickTopics && topicCount === n}
-                    className={chipCls(!quickTopics && topicCount === n)}
-                  >
-                    {n} 条
-                  </button>
-                ))}
-              </div>
-              {quickTopics && <p className="mt-1.5 text-[11.5px] text-muted-foreground">只出 3 条、每条写要点（目的、打法、开头、结构、结尾），大约一分钟出来；想看完整版就选 5 条以上</p>}
-            </Field>
-
-            <Field label="创意难度">
-              <div className="flex flex-wrap gap-[7px]">
-                {["容易执行", "中等创意", "高创意"].map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => setDifficulty(d)}
-                    aria-pressed={difficulty === d}
-                    className={chipCls(difficulty === d)}
-                  >
-                    {d}
-                  </button>
-                ))}
-              </div>
-              {DIFFICULTY_HINTS[difficulty] && <p className="mt-1.5 text-[11.5px] text-muted-foreground">{DIFFICULTY_HINTS[difficulty]}</p>}
-            </Field>
-          </CollapsibleSection>
-
-          <CollapsibleSection title="进阶设置" hint="关键词、对标账号、爆款案例…" defaultOpen={false}>
+          <CollapsibleSection title="进阶设置" defaultOpen={false}>
             <Field label="关键词" optional stacked hint="想让选题围绕的具体词">
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                 <input value={keyword1} onChange={(e) => setKeyword1(e.target.value)} placeholder="关键词 1" className={INPUT_CLS} />
@@ -1136,6 +998,72 @@ export default function TopicPage() {
               <CommentQuestions onPick={(text) => setPersonalRequirement((prev) => (prev ? `${prev}\n${text}` : text))} />
             </div>
           </CollapsibleSection>
+
+          <CollapsibleSection title="输出设置" defaultOpen>
+            <Field label="生成数量" optional>
+              <div className="glass-panel inline-flex gap-0.5 rounded-xl p-1">
+                <button
+                  onClick={() => { setTopicCount(3); setQuickTopics(true); }}
+                  aria-pressed={quickTopics}
+                  className={`rounded-lg px-3 py-1.5 text-[12px] transition-colors ${
+                    quickTopics
+                      ? "bg-primary/20 font-medium text-primary"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  快速 3 条
+                </button>
+                {[5, 10, 15, 20].map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => { setTopicCount(n); setQuickTopics(false); }}
+                    aria-pressed={!quickTopics && topicCount === n}
+                    className={`rounded-lg px-3 py-1.5 text-[12px] transition-colors ${
+                      !quickTopics && topicCount === n
+                        ? "bg-primary/20 font-medium text-primary"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {n} 条
+                  </button>
+                ))}
+              </div>
+              {quickTopics && <p className="mt-1.5 text-[11.5px] text-muted-foreground">只出 3 条、每条写要点（目的、打法、开头、结构、结尾），大约一分钟出来；想看完整版就选 5 条以上</p>}
+            </Field>
+
+            <Field label="创意难度" optional>
+              <div className="glass-panel inline-flex gap-0.5 rounded-xl p-1">
+                {["容易执行", "中等创意", "高创意"].map((d) => (
+                  <button
+                    key={d}
+                    onClick={() => setDifficulty(d)}
+                    aria-pressed={difficulty === d}
+                    className={`rounded-lg px-3 py-1.5 text-[12px] transition-colors ${
+                      difficulty === d
+                        ? "bg-primary/20 font-medium text-primary"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
+            </Field>
+          </CollapsibleSection>
+
+          <button onClick={handleGenerate} disabled={autoSetup.preparing || contextLoading || isGenerating} className={GENERATE_BTN}>
+            {isGenerating ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                策划中…
+              </>
+            ) : (
+              <>
+                <Lightbulb className="h-4 w-4" />
+                生成 {topicCount} 条选题
+              </>
+            )}
+          </button>
         </>
       }
     >
@@ -1162,22 +1090,8 @@ export default function TopicPage() {
           result={result}
           isGenerating={isGenerating}
           finishing={finishing}
-          feedbackHistoryId={activeTopicHistoryId || history.find((item) => item.result === result)?.id}
-          topicHistoryId={activeTopicHistoryId || history.find((item) => item.result === result)?.id}
-          generationTaskId={generation.task?.id}
-          resultVersion={generation.task?.latest?.version}
           title="选题方案"
           flowContext={topicFlow}
-          // 选题卡（2026-11-23 界面还原阶段 4，设计稿 T2）：拆得出来就一条一张卡，拆不出来照旧 Markdown
-          renderBody={(view) => parseTopicCards(view) ? (
-            <TopicCards
-              view={view}
-              works={works}
-              dupCheck={topicDupCheck}
-              context={topicFlow}
-              onAction={(title, stage) => sendTopic(title, stage, topicBodyOf(title))}
-            />
-          ) : null}
           showStats={false}
           emptyIcon={Lightbulb}
           emptyTitle="填好条件就能出选题"
@@ -1190,8 +1104,21 @@ export default function TopicPage() {
           generatingHint="正在策划选题…"
         footer={
           <>
-            {mixUsed ? <MixCheckLine text={result} resolved={mixUsed.resolved} count={mixUsed.count} /> : null}
-            <TopicQualityPanel history={history} currentResult={result} />
+            {mixUsed && <MixCheckLine text={result} resolved={mixUsed.resolved} count={mixUsed.count} />}
+            {result && selectedProfile && (() => {
+              const materials = extractMaterialsFromProfile(selectedProfile);
+              const materialStats = buildMaterialStats(materials);
+              return (
+                <div className="mt-4 text-[12px] text-muted-foreground">
+                  {materialStats}
+                  {materials.length < 10 && (
+                    <div className="mt-1 text-amber-600">
+                      提示：素材较少可能影响选题质量，建议在「账号档案」中补充更多真实案例
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </>
         }
         qualityMix={mixUsed}
@@ -1205,10 +1132,7 @@ export default function TopicPage() {
             label: "写成脚本",
             icon: FileText,
             onClick: async (body) => {
-              const cleanBody = stripTopicQualityMetadata(body);
-              const options = parseTopicOptions(cleanBody);
-              const selectedSections = splitTopicSections(cleanBody);
-              const qualityByTitle = Object.fromEntries(selectedSections.map((section) => [section.title, topicQualityContract(section)]));
+              const options = parseTopicOptions(body);
               // 只有一条候选时，用户其实已经选定了，这里就把作品建出来；
               // 多条时留到脚本页挑完再建——此刻还不知道要做哪条，
               // 提前建只会得到一个名字不对的作品。
@@ -1222,9 +1146,6 @@ export default function TopicPage() {
                 ...buildCreationHandoff('topic', 'script', body, topicFlow),
                 from: "选题策划",
                 topicOptions: options,
-                topicQualities: qualityByTitle,
-                topicInstanceIds,
-                topicHistoryId: activeTopicHistoryId || history.find((item) => item.result === body)?.id,
                 topic: options.length === 1 ? options[0] : undefined,
                 workId,
                 // 打法跟着选题一路走到脚本，脚本才能按这一计的结构公式排
@@ -1258,16 +1179,16 @@ export default function TopicPage() {
       />
       )}
 
-      {/*
-        每一条选题单独送去下一个板块。新生成的、从历史里打开的旧批次都能用。
-        拆得出选题卡时，这三个出口和查重已经在每张卡上（TopicCards），这里不再列一遍
-      */}
-      {!isGenerating && !cardsShown && (
+      {/* 每一条选题单独送去下一个板块。新生成的、从历史里打开的旧批次都能用 */}
+      {!isGenerating && (
         <TopicList
           topics={parseTopicOptions(result)}
           works={works}
-          dupCheck={topicDupCheck}
-          onAction={(title, stage) => sendTopic(title, stage, topicBodyOf(title))}
+          // 查重（lib/topic-dup）：核对润色做完、标题定下来以后再比，这个号有拍过、发过的才比
+          dupCheck={!finishing && !!selectedProfileId && !!creatorContext.doneList?.length ? selectedProfileId : null}
+          onAction={(title, stage) =>
+            sendTopic(title, stage, splitTopicSections(result).find((s) => s.title === title)?.body)
+          }
         />
       )}
 
@@ -1317,11 +1238,6 @@ export default function TopicPage() {
         showStats={false}
         onLoad={(item) => {
           setResult(item.result);
-          setActiveTopicHistoryId(item.id);
-          void fetch(`/api/topics?historyId=${encodeURIComponent(item.id)}`, { cache: 'no-store' })
-            .then((response) => response.ok ? response.json() : null)
-            .then((data) => { if (data?.topicInstances) setTopicInstanceIds(topicQualityInstanceMap(stripTopicQualityMetadata(item.result), data.topicInstances)); })
-            .catch(() => setTopicInstanceIds({}));
           // 那一批当时用的打法也接上，从里面挑一条去写脚本时才带得过去
           const t = item.input_data?.tactic;
           if (typeof t === "string" && t) setTactic(t);
