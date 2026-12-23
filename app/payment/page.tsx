@@ -71,7 +71,9 @@ function PaymentContent() {
   const packBlock = pack ? countPackPurchaseBlock(pack.id) : null;
 
   const plan = getPlan(planId);
-  const isPayable = pack ? packBlock === null : planId !== "free" && planId in SUBSCRIPTION_PLANS;
+  // 【2026-12-23 收费调整】free 套餐现在是15元入门套餐，需要付费
+  // 判断是否可付费：次数包看是否被阻止，会员套餐看价格是否 > 0
+  const isPayable = pack ? packBlock === null : planId in SUBSCRIPTION_PLANS && plan.price > 0;
   const amount = pack ? pack.price ?? 0 : plan.price;
   const productName = pack ? pack.displayName : plan.name;
 
