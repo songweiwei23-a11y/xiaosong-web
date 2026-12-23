@@ -5,9 +5,10 @@ import { UserProfile } from "@/components/auth/UserProfile";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { AmbientPill } from "@/components/ambient/AmbientPill";
 import { UpgradePrompt } from "@/components/upgrade/UpgradePrompt";
+import { MustPayPrompt } from "@/components/upgrade/MustPayPrompt";
 import { Menu } from "lucide-react";
 import { Suspense } from 'react';
-import { TopBarSlotProvider, TopBarSlotTarget } from '@/components/dashboard/TopBarSlot';
+import { TopBarSlotProvider, TopBarSlotTarget, useTopBarSlotClaimed } from '@/components/dashboard/TopBarSlot';
 import { InProgressStrip } from '@/components/dashboard/InProgressStrip';
 import { GuideChip } from '@/components/guide/GuideChip';
 import { AssistantWidget } from '@/components/assistant/AssistantWidget';
@@ -20,14 +21,13 @@ import { ConnectionKeepAlive } from '@/components/dashboard/ConnectionKeepAlive'
 import { PresenceBeat } from '@/components/dashboard/PresenceBeat';
 import { UnsavedResultsNotice } from '@/components/workspace/UnsavedResultsNotice';
 import { FoundationSetup } from '@/components/foundation/FoundationSetup';
-import { SearchPalette } from '@/components/shell/SearchPalette';
-import { GenerationChip, TodoBell } from '@/components/shell/TopBarItems';
 
 function TopBar() {
   const { toggle } = useSidebar();
+  const slotClaimed = useTopBarSlotClaimed();
   return (
     // 真玻璃：常驻；电脑上一行 72px，手机上「进行中」换到第二行，顶栏随之变高
-    <div className="glass sticky top-0 z-20 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-x-0 border-t-0 px-3 py-2.5 sm:gap-x-4 sm:px-4 md:h-[72px] md:flex-nowrap md:justify-start md:px-8 md:py-0">
+    <div className="glass sticky top-0 z-20 flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-x-0 border-t-0 px-3 py-2.5 sm:gap-x-4 sm:px-4 md:h-[72px] md:flex-nowrap md:justify-end md:px-8 md:py-0">
       <button
         type="button"
         onClick={toggle}
@@ -36,23 +36,20 @@ function TopBar() {
       >
         <Menu className="h-5 w-5" />
       </button>
-      {/* 顶栏搜索（2026-11-23 方案一）：Ctrl/⌘+K，搜自己的作品、素材、历史；手机上不占位 */}
-      <SearchPalette />
       {/* 中间空位：自由对话页把标题行放在这里（components/dashboard/TopBarSlot），别的页面空着 */}
       <TopBarSlotTarget />
       {/* 新手引导小条：顶栏一行说清现在的阶段和下一步；取不到数据时不占位 */}
-      <GuideChip className="order-last basis-full md:order-none md:basis-auto md:max-w-[300px] md:shrink-0" />
-      {/* 有生成任务在跑时显示，点了回到那个板块 */}
-      <GenerationChip />
-      {/*
-        进行中作品轮播：电脑上不再放在顶栏（方案一稿的顶栏是 搜索 · 引导 · 生成中 · 图标钮），
-        进行中的作品在侧边栏「创作进度」的数字、首页大横幅和创作进度页里都能看到；手机上仍在第二行。
-      */}
-      <InProgressStrip className="order-last basis-full md:hidden" />
-      <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2.5">
+      <GuideChip className="order-last basis-full md:order-none md:basis-auto md:max-w-[280px] md:shrink-0" />
+      <InProgressStrip
+        className={
+          slotClaimed
+            ? "order-last basis-full md:hidden"
+            : "order-last basis-full md:order-none md:basis-auto md:flex-1"
+        }
+      />
+      <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-3 md:ml-0">
         <AmbientPill />
         <ThemeToggle />
-        <TodoBell />
         <UserProfile />
       </div>
     </div>
@@ -79,6 +76,8 @@ export default function DashboardLayout({
           <main className="flex-1 overflow-y-auto">
             <Suspense fallback={<p className="p-6 text-sm text-muted-foreground">正在恢复创作…</p>}><CreationRestoreGate>{children}</CreationRestoreGate></Suspense>
           </main>
+          {/* 15元入门套餐强制付费：新用户注册后必须支付才能使用（2026-12-23） */}
+          <MustPayPrompt />
           {/* 全站付费引导：任何板块额度用完 / 快用完都由它接（见 lib/upgrade） */}
           <UpgradePrompt />
           {/* 生成结果没保存进历史：顶部/底部提示重试、复制、丢弃（见 lib/unsaved-results） */}

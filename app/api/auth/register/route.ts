@@ -170,15 +170,41 @@ export async function POST(request: Request) {
   const now = new Date();
   const periodEnd = new Date(now.getTime() + 30 * 86400_000);
 
+  const planType: string = result.plan_type || 'free';
+
+  // 【2026-12-23 收费调整】新用户注册后，默认没有额度（所有计数器设到上限），
+  // 必须支付15元开通入门套餐后，才能使用任何功能。
+  // 只有邀请码绑定了付费套餐（basic/pro/enterprise）时，才在注册时直接给额度。
+  const giveQuota = planType !== 'free';
+  const freePlan = SUBSCRIPTION_PLANS.free;
+  const quotaRecord: Record<string, any> = {
+    user_id: userId,
+    current_period_start: now.toISOString(),
+    current_period_end: periodEnd.toISOString(),
+    registered_with_invitation: true,
+    is_legacy_user: false,
+  };
+
+  // 新用户默认把所有功能的计数器设到上限（等于0额度可用）
+  if (!giveQuota) {
+    quotaRecord.script_used = freePlan.quotas.script;
+    quotaRecord.topic_used = freePlan.quotas.topic;
+    quotaRecord.positioning_used = freePlan.quotas.positioning;
+    quotaRecord.free_chat_used = freePlan.quotas.freeChat;
+    quotaRecord.storyboard_used = freePlan.quotas.storyboard;
+    quotaRecord.review_used = freePlan.quotas.review;
+    quotaRecord.title_used = freePlan.quotas.title;
+    quotaRecord.deal_reason_used = freePlan.quotas.dealReason;
+    quotaRecord.interview_used = freePlan.quotas.interview;
+    quotaRecord.breakdown_used = freePlan.quotas.breakdown;
+    quotaRecord.remix_used = freePlan.quotas.remix;
+    quotaRecord.direction_used = freePlan.quotas.direction;
+    quotaRecord.knowledge_used = freePlan.quotas.knowledge;
+  }
+
   // upsert 而不是 insert：建号时触发器已经插过一行 user_quotas
   const { error: quotaError } = await supabase.from('user_quotas').upsert(
-    {
-      user_id: userId,
-      current_period_start: now.toISOString(),
-      current_period_end: periodEnd.toISOString(),
-      registered_with_invitation: true,
-      is_legacy_user: false,
-    },
+    quotaRecord,
     { onConflict: 'user_id' }
   );
   if (quotaError) {
@@ -186,7 +212,6 @@ export async function POST(request: Request) {
     console.error('[auth/register] 写配额记录失败:', quotaError.message);
   }
 
-  const planType: string = result.plan_type || 'free';
   if (planType !== 'free' && planType in SUBSCRIPTION_PLANS) {
     const { error: subError } = await supabase.from('subscriptions').upsert(
       {
