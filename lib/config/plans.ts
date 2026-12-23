@@ -527,6 +527,25 @@ export function activationPlan(
   const samePlanActive = current?.status === 'active' && current?.plan === orderPlanId;
   const currentEnd = current?.end_date ? new Date(current.end_date).getTime() : NaN;
 
+  // 【2026-12-23 修复】15元入门套餐（free）首次支付时，必须重置额度
+  // 新用户注册时额度为0，支付15元后需要清零计数器才能使用
+  // 续费才不重置，但 free 套餐不会续费（一次性体验）
+  if (orderPlanId === 'free' && samePlanActive) {
+    // free 套餐已激活说明是续费（罕见），保持原逻辑
+    if (!current?.end_date) {
+      return { endDate: null, isRenewal: true, resetQuota: false, quotaPeriodEnd };
+    }
+    if (!Number.isNaN(currentEnd) && currentEnd > now) {
+      return { endDate: addCycle(currentEnd), isRenewal: true, resetQuota: false, quotaPeriodEnd };
+    }
+  }
+
+  // free 套餐首次开通（从无到有），必须重置额度
+  if (orderPlanId === 'free') {
+    return { endDate: addCycle(now), isRenewal: false, resetQuota: true, quotaPeriodEnd };
+  }
+
+  // 其他套餐保持原逻辑
   if (samePlanActive && !current?.end_date) {
     return { endDate: null, isRenewal: true, resetQuota: false, quotaPeriodEnd };
   }
@@ -627,7 +646,7 @@ export function judgeQuota(
 
 // 获取所有付费套餐（用于支付页面）
 export function getPaidPlans() {
-  return [SUBSCRIPTION_PLANS.free, SUBSCRIPTION_PLANS.basic, SUBSCRIPTION_PLANS.pro, SUBSCRIPTION_PLANS.enterprise];
+  return [SUBSCRIPTION_PLANS.basic, SUBSCRIPTION_PLANS.pro, SUBSCRIPTION_PLANS.enterprise];
 }
 
 // 检查是否有权限使用某功能
