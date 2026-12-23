@@ -63,12 +63,18 @@ export async function POST(request: Request) {
     return createCountPackOrder(guard.userId!, planId, method);
   }
 
-  if (!(planId in SUBSCRIPTION_PLANS) || planId === 'free') {
-    return NextResponse.json({ error: '请选择一个有效的付费套餐' }, { status: 400 });
+  // 【2026-12-23 收费调整】free 套餐现在是15元入门套餐，可以下单付费
+  // 判断是否可付费：套餐存在且价格 > 0
+  if (!(planId in SUBSCRIPTION_PLANS)) {
+    return NextResponse.json({ error: '请选择一个有效的套餐' }, { status: 400 });
   }
 
   const plan = getPlan(planId);
   const amount = plan.price;
+
+  if (amount <= 0) {
+    return NextResponse.json({ error: '这个套餐不需要付费' }, { status: 400 });
+  }
 
   // 已有未完成的同款订单就复用，避免用户反复点「立即购买」攒出一堆待审订单。
   // 必须按本人过滤：和上面 GET 一样，不赌行级权限一直开着——
